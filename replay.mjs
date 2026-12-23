@@ -2,8 +2,13 @@ import { readFileSync } from "node:fs";
 import { growth, endgame } from "./agent/policy.mjs";
 import { depart, arrive, refuel } from "./agent/flight.mjs";
 import { colony, node, config, kit, orbit } from "./examples/fixture.mjs";
+import { transfer } from "./agent/lambert.mjs";
+import { repairPlan } from "./agent/recovery.mjs";
 const rows = JSON.parse(
   readFileSync(new URL("./examples/standings.json", import.meta.url)),
+);
+const flights = JSON.parse(
+  readFileSync(new URL("./examples/transfers.json", import.meta.url)),
 );
 const out = [];
 function line(section, text) {
@@ -56,7 +61,19 @@ for (let tick = 1; tick <= 32; tick++) {
     );
   state = plan.state;
 }
-for (const r of rows)
+const sick = colony();
+sick.assemblies.forEach((a, i) => {
+  a.blueprint_id = config.blueprint;
+  a.health = i < 16 ? 0.99 : 0.85;
+});
+sick.inventories[node] = {};
+const fix = repairPlan(sick, node, { [config.blueprint]: 22.6 });
+line("Recovery", `Scrap ${fix.scrap.length} healthy seeds, repair ${fix.repair.length}`);
+for (const f of flights.flown) {
+  const t = transfer(flights.earth, f.target, f.departTick, f.tofTicks);
+  line("Transfer planner", `${f.name}: ${Math.round(t.total * 1000)} m/s planned, ${f.serverDvMs} m/s flown`);
+}
+for (const r of rows.slice(-8))
   line(
     "Public scores",
     `${r.tick}   #${r.rank}   $${r.nev.toLocaleString("en-US")}`,

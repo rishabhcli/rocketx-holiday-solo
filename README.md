@@ -25,11 +25,30 @@ A seed can mine and build copies of itself, but one assembly was only adding abo
 
 Once a colony reaches 3,000 units, four consecutive readings with at least 80% of assemblies starved and less than 5 tonnes of metal trigger a change. The manager keeps up to 60 C2 assemblies replicating. The rest refine rare earths or make avionics. When rare earths run short, those machines mine platinum-group metals. If the inventory stops rising and most equipment reports depletion or standby, the manager binds the idle program to reduce wear.
 
+## Fault recovery on December 23
+
+Net worth fell from about $15.0B to about $7.2B while the two mined-out colonies sat idle. 1,473 of 1,479 seed assemblies had an open drill-glaze or fuel-cell stack fault. The idle program kept them powered down but never cleared a fault, so each one kept losing health, and the board appraises equipment by health.
+
+The [fault-clearing program](flight/seed_fix_v1.py) stays off while a seed is healthy. When a fault opens it reverses the drill with a 35 kW bakeout for glaze, opens the purge valve with a 50 kW bakeout for a fouled stack, and sweeps dust off the panels. Open faults dropped from 1,473 to 25 in about 60 ticks, then to zero.
+
+Repairs use structural parts, and neither asteroid had metal left to make them. The [repair planner](agent/recovery.mjs) scraps the healthiest seeds first, turns the scrap metal into parts and repairs everything else. It scrapped 496 assemblies at the first asteroid and 250 at the second. At tick 126,826 net worth was back to $9.69B, still first.
+
+## New colonies
+
+A telescope built on the second asteroid ran 48 survey sweeps and found 96 new near-Earth asteroids. The [transfer planner](agent/lambert.mjs) solves Lambert's problem from a low Earth parking orbit. On two departures the server had already flown, its numbers were within 6 m/s. The [target picker](agent/expand.mjs) ranks bodies by earliest arrival under 5.5 km/s. The carrier has flown 5.95 km/s with one seed kit aboard, so that cap leaves some margin.
+
+Two seeds landed on a metal-rich asteroid of 0.96M tonnes at tick 127,259. That colony went from 2 to 5 units in its first 90 ticks. A third seed landed on a 3.45M-tonne carbonaceous asteroid with water ice. One more carrier is on its way to a 2.27M-tonne metal-rich body, and five launches toward bodies of 4.6M to 5.3M tonnes are scheduled. New seeds run the [growth program](flight/seed_grow_v1.py), which adds the same fault handling to the replication duty cycle.
+
+Moving stockpiles to an orbital market by catapult did not work. The simulator has no mass-driver corridor from an asteroid to any orbit, and it rejected every destination.
+
+`node tools/standings.mjs` adds the latest public score to [examples/standings.json](examples/standings.json). It reads the public board only.
+
 ## Code that runs during a mission
 
 - [Flight and site programs](flight/) run inside the Space Race simulator. Its VM supplies math functions such as `clamp` and `atan2`. The descent controller brakes and sets the grapple below 40 metres. The site controller cuts duty as temperature rises and can switch coolant loops.
 - [The recorder](agent/recorder.mjs) writes packets to `private/packets.ndjson` and checkpoints the stream epoch and sequence. On reconnect it requests the backlog over REST before reopening the socket. It drops duplicates and logs gaps, including packets the server has already evicted.
 - [The operator](agent/operator.mjs) checks repairs and optional market orders. The buy policy reserves $20M in game cash and caps escrow at $4M by default.
+- [The fault-clearing and growth programs](flight/) handle drill glaze, stack fouling and panel dust on every seed. [The repair planner](agent/recovery.mjs), [transfer planner](agent/lambert.mjs) and [target picker](agent/expand.mjs) are pure functions covered by `test/recovery.test.mjs`.
 - [The mission loop](agent/mission.mjs) runs the growth and depletion policies. [The client](agent/lib.mjs) records each batch locally before sending it with an idempotency key. An HTTP success only confirms submission. Check the stream's `action_receipt` packets for each outcome.
 
 ## Connecting your own simulator company
