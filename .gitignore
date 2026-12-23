@@ -1,0 +1,11 @@
+.env
+.env.*
+private/
+*.log
+*.ndjson
+*.aiff
+*.pem
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store

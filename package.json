@@ -1,0 +1,13 @@
+{
+  "name": "rocketx-holiday",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.4"
+  },
+  "scripts": {
+    "demo": "node replay.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

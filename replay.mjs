@@ -1,0 +1,76 @@
+import { readFileSync } from "node:fs";
+import { growth, endgame } from "./agent/policy.mjs";
+import { depart, arrive, refuel } from "./agent/flight.mjs";
+import { colony, node, config, kit, orbit } from "./examples/fixture.mjs";
+const rows = JSON.parse(
+  readFileSync(new URL("./examples/standings.json", import.meta.url)),
+);
+const out = [];
+function line(section, text) {
+  out.push({ section, text });
+}
+const transfers = refuel(orbit, config).filter(
+  (a) => a.kind === "transfer_propellant",
+);
+const flight = depart(orbit, kit, node, 650, config).at(-1);
+const landed = structuredClone(orbit);
+landed.assemblies[0].node_id = node;
+const deployment = arrive(landed, { ...kit, node_id: node }, node, config.site);
+line("Flight", `Orbital propellant transfers: ${transfers.length}`);
+line(
+  "Flight",
+  `Departure: ${flight.transfer_mode} / ${flight.kits.length} kit aboard`,
+);
+line("Flight", `Landing: ${deployment[0].kind} + ${deployment[1].kind}`);
+line(
+  "Flight",
+  `Replication target: ${deployment[2].target_units.toLocaleString("en-US")} units`,
+);
+const sample = colony();
+const g = growth(sample, config);
+line(
+  "Replication",
+  `Parts: ${sample.inventories[node].structural_parts} t / avionics: ${sample.inventories[node].avionics} t`,
+);
+line("Replication", `New assemblies: ${g.status.nodes[node].build}`);
+for (const a of g.batches[0].actions.slice(0, 3))
+  line("Replication", a.kind + "  " + (a.label || a.assembly_id));
+let state;
+const names = [
+  "Grow",
+  "Refine rare earths and make avionics",
+  "Mine platinum-group metals",
+  "Idle depleted equipment",
+];
+for (let tick = 1; tick <= 32; tick++) {
+  const t = colony(tick);
+  if (state?.stage >= 1)
+    for (const a of t.assemblies.slice(0, 4)) a.policy.von_neumann_mode = false;
+  if (state?.stage >= 2)
+    for (const a of t.assemblies) a.last_output_note = "depleted";
+  const plan = endgame(t, node, config.idle, state);
+  if (!state || state.stage !== plan.state.stage)
+    line(
+      "Depletion",
+      `Step ${String(tick).padStart(2, "0")}   ${names[plan.state.stage]}`,
+    );
+  state = plan.state;
+}
+for (const r of rows)
+  line(
+    "Public scores",
+    `${r.tick}   #${r.rank}   $${r.nev.toLocaleString("en-US")}`,
+  );
+if (process.argv.includes("--json")) console.log(JSON.stringify(out));
+else {
+  console.log("RocketX / Holiday Space Race / Solo: Rishabh Bansal");
+  console.log(
+    "Offline policy run with synthetic inputs. Scores are public snapshots.",
+  );
+  let prev;
+  for (const { section, text } of out) {
+    if (section !== prev) console.log("\n" + section);
+    console.log("  " + text);
+    prev = section;
+  }
+}
