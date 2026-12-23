@@ -55,7 +55,7 @@ After the switch the metal-rich seed ran between 0.68 and 1.0 duty at 352 to 364
 
 The new colonies took net worth to $46.4B at tick 129,901. After that, many seeds running the third version passed 395 K, which wrecks a seed for good. By tick 134,003 there were 239 wrecked assemblies and net worth was $32.5B, still first.
 
-Two things went wrong. A 360 K target left too little room below 395 K, and the colony manager stopped retrying the shutdown on asteroids that had leftover metal or parts. Every surviving seed at those colonies has since been shut down, and net worth held at $32.5B over the next 30 ticks. The third version is retired.
+Two things went wrong. The third version cut the work rate when a seed ran hot but never switched the seed off, and the colony manager stopped retrying the shutdown on asteroids that had leftover metal or parts. Every surviving seed at those colonies has since been shut down, and net worth held at $32.5B over the next 30 ticks. The third version is retired.
 
 ## Code that runs during a mission
 
