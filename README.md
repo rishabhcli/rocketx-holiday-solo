@@ -43,12 +43,20 @@ Moving stockpiles to an orbital market by catapult did not work. The simulator h
 
 `node tools/standings.mjs` adds the latest public score to [examples/standings.json](examples/standings.json). It reads the public board only.
 
+## Thermal duty control
+
+The first growth program cut duty to 55% whenever a seed passed 350 K. The seeds on the metal-rich asteroid sat at 354 to 358 K, so they spent their first 200 ticks at 55% output. The simulator only melts avionics at 395 K.
+
+The [third version](flight/seed_grow_v3.py) holds the bus near 360 K with an integral controller on duty cycle. A seed running cooler than 350 K is allowed up to 125% duty, which wears parts faster, and auto-repair already covers that. Hard limits stay in place at 372, 378 and 384 K.
+
+After the switch the metal-rich seed ran between 0.68 and 1.0 duty at 352 to 364 K. The seed on the carbonaceous asteroid ran at 1.25 duty and 330 to 343 K and grew from 9 units to 33 in 116 ticks. Some of that is ordinary compounding, since a bigger colony mines faster. A third new colony landed on a 2.27M-tonne metal-rich asteroid at tick 127,615 and a fourth carrier left orbit at tick 127,647 for a 5.3M-tonne stony one.
+
 ## Code that runs during a mission
 
 - [Flight and site programs](flight/) run inside the Space Race simulator. Its VM supplies math functions such as `clamp` and `atan2`. The descent controller brakes and sets the grapple below 40 metres. The site controller cuts duty as temperature rises and can switch coolant loops.
 - [The recorder](agent/recorder.mjs) writes packets to `private/packets.ndjson` and checkpoints the stream epoch and sequence. On reconnect it requests the backlog over REST before reopening the socket. It drops duplicates and logs gaps, including packets the server has already evicted.
 - [The operator](agent/operator.mjs) checks repairs and optional market orders. The buy policy reserves $20M in game cash and caps escrow at $4M by default.
-- [The fault-clearing and growth programs](flight/) handle drill glaze, stack fouling and panel dust on every seed. [The repair planner](agent/recovery.mjs), [transfer planner](agent/lambert.mjs) and [target picker](agent/expand.mjs) are pure functions covered by `test/recovery.test.mjs`.
+- [The fault-clearing and growth programs](flight/) (v3 is the one flying) handle drill glaze, stack fouling and panel dust on every seed. [The repair planner](agent/recovery.mjs), [transfer planner](agent/lambert.mjs) and [target picker](agent/expand.mjs) are pure functions covered by `test/recovery.test.mjs`.
 - [The mission loop](agent/mission.mjs) runs the growth and depletion policies. [The client](agent/lib.mjs) records each batch locally before sending it with an idempotency key. An HTTP success only confirms submission. Check the stream's `action_receipt` packets for each outcome.
 
 ## Connecting your own simulator company
