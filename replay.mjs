@@ -80,7 +80,7 @@ for (const r of rows.slice(-8))
   );
 if (process.argv.includes("--json")) console.log(JSON.stringify(out));
 else {
-  console.log("RocketX / Holiday Space Race / Solo: Rishabh Bansal");
+  console.log("RocketX / Holiday Space Race");
   console.log(
     "Offline policy run with synthetic inputs. Scores are public snapshots.",
   );

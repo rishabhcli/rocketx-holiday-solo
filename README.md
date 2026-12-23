@@ -1,10 +1,10 @@
-# RocketX | Holiday Space Race solo mission
+# RocketX | Holiday Space Race
 
-Sole participant and contributor: [Rishabh Bansal (@rishabhcli)](https://github.com/rishabhcli).
+RocketX lands seed factories on near-Earth asteroids. Each seed mines rock, makes parts and builds more seeds, while the code here flies the carriers, manages the colonies and repairs what breaks.
 
-I built and ran this asteroid mining system solo, with AI coding agents. No other person contributed to the work in this repository.
+It climbed from fourth to first on the [public leaderboard](https://space-race.durableintel.com/v1/leaderboard) with its first two colonies, then expanded to eight more asteroids.
 
-RocketX climbed from fourth to first on the [public leaderboard](https://space-race.durableintel.com/v1/leaderboard) as the two colonies started manufacturing equipment on the asteroids.
+By [Rishabh Bansal](https://github.com/rishabhcli), with AI coding agents.
 
 ## Run the replay
 
@@ -15,7 +15,7 @@ node replay.mjs
 node --test test/*.test.mjs
 ```
 
-No packages, login or network connection required. The replay runs the flight and colony policies on [synthetic telemetry](examples/fixture.mjs). The last five lines are [actual public scores](examples/standings.json) from the all-time NEV board, rounded to the nearest simulated dollar. At tick 121,397, RocketX ranked first at $14,998,375,124. That's a snapshot during play.
+No packages, login or network connection required. The replay runs the flight and colony policies on [synthetic telemetry](examples/fixture.mjs). The last eight lines are [actual public scores](examples/standings.json) from the all-time NEV board, rounded to the nearest simulated dollar.
 
 ## What changed after the first launch
 
@@ -47,21 +47,27 @@ Moving stockpiles to an orbital market by catapult did not work. The simulator h
 
 The first growth program cut duty to 55% whenever a seed passed 350 K. The seeds on the metal-rich asteroid sat at 354 to 358 K, so they spent their first 200 ticks at 55% output. The simulator only melts avionics at 395 K.
 
-The [third version](flight/seed_grow_v3.py) holds the bus near 360 K with an integral controller on duty cycle. A seed running cooler than 350 K is allowed up to 125% duty, which wears parts faster, and auto-repair already covers that. Hard limits stay in place at 372, 378 and 384 K.
+The [third version](flight/seed_grow_v3.py) holds the bus near 360 K with an integral controller on duty cycle. A seed running cooler than 350 K is allowed up to 125% duty, which wears parts faster. Hard limits sit at 372, 378 and 384 K.
 
 After the switch the metal-rich seed ran between 0.68 and 1.0 duty at 352 to 364 K. The seed on the carbonaceous asteroid ran at 1.25 duty and 330 to 343 K and grew from 9 units to 33 in 116 ticks. Some of that is ordinary compounding, since a bigger colony mines faster. A third new colony landed on a 2.27M-tonne metal-rich asteroid at tick 127,615 and a fourth carrier left orbit at tick 127,647 for a 5.3M-tonne stony one.
+
+## Overheating at the new colonies
+
+The new colonies took net worth to $46.4B at tick 129,901. After that, many seeds running the third version passed 395 K, which wrecks a seed for good. By tick 134,003 there were 239 wrecked assemblies and net worth was $32.5B, still first.
+
+Two things went wrong. A 360 K target left too little room below 395 K, and the colony manager stopped retrying the shutdown on asteroids that had leftover metal or parts. Every surviving seed at those colonies has since been shut down, and net worth held at $32.5B over the next 30 ticks. The third version is retired.
 
 ## Code that runs during a mission
 
 - [Flight and site programs](flight/) run inside the Space Race simulator. Its VM supplies math functions such as `clamp` and `atan2`. The descent controller brakes and sets the grapple below 40 metres. The site controller cuts duty as temperature rises and can switch coolant loops.
 - [The recorder](agent/recorder.mjs) writes packets to `private/packets.ndjson` and checkpoints the stream epoch and sequence. On reconnect it requests the backlog over REST before reopening the socket. It drops duplicates and logs gaps, including packets the server has already evicted.
 - [The operator](agent/operator.mjs) checks repairs and optional market orders. The buy policy reserves $20M in game cash and caps escrow at $4M by default.
-- [The fault-clearing and growth programs](flight/) (v3 is the one flying) handle drill glaze, stack fouling and panel dust on every seed. [The repair planner](agent/recovery.mjs), [transfer planner](agent/lambert.mjs) and [target picker](agent/expand.mjs) are pure functions covered by `test/recovery.test.mjs`.
+- [The fault-clearing and growth programs](flight/) handle drill glaze, stack fouling and panel dust on every seed. [The repair planner](agent/recovery.mjs), [transfer planner](agent/lambert.mjs) and [target picker](agent/expand.mjs) are pure functions covered by `test/recovery.test.mjs`.
 - [The mission loop](agent/mission.mjs) runs the growth and depletion policies. [The client](agent/lib.mjs) records each batch locally before sending it with an idempotency key. An HTTP success only confirms submission. Check the stream's `action_receipt` packets for each outcome.
 
 ## Connecting your own simulator company
 
-The public version separates the planning code from the network loop. It leaves out private logs, game IDs and credentials. The flight builders return action lists only. They expect an existing launcher, registered ascent and coast programs, and a packed seed kit. This repository includes the asteroid descent and mining controllers. The mission loop starts with deployed assemblies labeled `RX Seed` on asteroid nodes.
+The public version separates the planning code from the network loop. It leaves out private logs, game IDs and credentials. The flight builders return action lists only. They expect an existing launcher, registered ascent and coast programs, and a packed seed kit. The ascent program comes from an earlier RocketX build and is not included here. This repository includes the asteroid descent and mining controllers. The mission loop starts with deployed assemblies labeled `RX Seed` on asteroid nodes.
 
 1. Set `SPACERACE_API_TOKEN`, `RX_COMPANY_ID` and `RX_COMPANY_NAME` in your local shell. Use a separate checkout per company. The client checks the company identity before opening a session.
 2. Use `node agent/recorder.mjs` for local telemetry. Set `RX_BLUEPRINT`, `RX_SITE` and `RX_IDLE` to your registered C2 blueprint and active and idle site program IDs. Run `node agent/mission.mjs preview` to inspect one decision without sending actions.
