@@ -57,6 +57,14 @@ The new colonies took net worth to $46.4B at tick 129,901. After that, many seed
 
 Two things went wrong. The third version cut the work rate when a seed ran hot but never switched the seed off, and the colony manager stopped retrying the shutdown on asteroids that had leftover metal or parts. Every surviving seed at those colonies has since been shut down, and net worth held at $32.5B over the next 30 ticks. The third version is retired.
 
+## December 24: two landings brought RocketX back to first
+
+RocketX was third at $173.96B on tick 161,290. By tick 161,317 it led the [all-time board](examples/standings.json) at $291.66B. Two new colonies were running by then. The factories [refine rare earths](flight/rxb_refine.py) and [make parts and avionics](flight/rxb_alloy.py). When metals run low, stony sites [smelt regolith](flight/rxb_smelt.py) and metallic sites [balance regolith with rare earths](flight/rxb_alloy_endm.py).
+
+Three flights failed. The first descent program divided by zero with empty tanks. [Version 4](flight/nea_descent_v4.py) checks fuel and thrust before braking. Two later flights ran out of time at 2,400 seconds. The test stand gave both destinations the same initial sideways speed as a successful landing, but the flight recordings showed higher speeds on both failed approaches.
+
+The [expedition planner](agent/expedition.mjs) holds a missing wing after launch so a lost signal does not start a second build. It also lets a lone fabricator make its first copy. The old 98% production cap rounded one available fabricator down to zero.
+
 ## Code that runs during a mission
 
 - [Flight and site programs](flight/) run inside the Space Race simulator. Its VM supplies math functions such as `clamp` and `atan2`. The descent controller brakes and sets the grapple below 40 metres. The site controller cuts duty as temperature rises and can switch coolant loops.
