@@ -123,5 +123,7 @@ test("the replay needs no credentials, network or private files", () => {
   const rows = JSON.parse(run);
   assert.ok(rows.some((r) => r.text.includes("Mine platinum")));
   assert.ok(rows.some((r) => r.text.includes("Idle depleted")));
+  assert.ok(rows.some((r) => r.section === "Foundry" && r.text.includes("Build 2 units")));
+  assert.ok(rows.some((r) => r.section === "Freight" && r.text.includes("1.5 km/s leg")));
   assert.equal(rows.at(-1).section, "Public scores");
 });

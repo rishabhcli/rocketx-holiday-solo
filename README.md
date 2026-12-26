@@ -15,7 +15,7 @@ node replay.mjs
 node --test test/*.test.mjs
 ```
 
-No packages, login or network connection required. The replay runs the flight and colony policies on [synthetic telemetry](examples/fixture.mjs). The last eight lines are [actual public scores](examples/standings.json) from the all-time NEV board, rounded to the nearest simulated dollar.
+No packages, login or network connection required. The replay runs the flight, colony, foundry and freight planners on synthetic telemetry. The last eight lines are [actual public scores](examples/standings.json) from the all-time NEV board, rounded to the nearest simulated dollar.
 
 ## What changed after the first launch
 
@@ -64,6 +64,20 @@ RocketX was third at $173.96B on tick 161,290. By tick 161,317 it led the [all-t
 Three flights failed. The first descent program divided by zero with empty tanks. [Version 4](flight/nea_descent_v4.py) checks fuel and thrust before braking. Two later flights ran out of time at 2,400 seconds. The test stand gave both destinations the same initial sideways speed as a successful landing, but the flight recordings showed higher speeds on both failed approaches.
 
 The [expedition planner](agent/expedition.mjs) holds a missing wing after launch so a lost signal does not start a second build. It also lets a lone fabricator make its first copy. The old 98% production cap rounded one available fabricator down to zero.
+
+## December 25: foundry and freight
+
+The [foundry planner](agent/foundry.mjs) uses the ore left at a site and the stock already on hand to choose what to smelt, refine, fabricate or store. It gives the next drill to the ore with the fewest ticks of supply. The [batch budget](agent/budget.mjs) keeps a proposed build or expansion from spending parts and avionics already committed to another order, including orders one tick behind the telemetry.
+
+The [freight estimates](agent/freight.mjs) cover return burn, fuel and cargo size. The simulator programs include [ice processing](flight/rx_xfuel.py), [storage relief](flight/rx_purge3.py), [pulsed asteroid descent](flight/nea_descent_v6.py) and [Earth re-entry](flight/ret_entry_d20.py). [Updated belt programs](flight/rxb_alloy2.py) and a [thermal controller for orbital production](flight/rx_zg1.py) are included as simulator source. The offline replay demonstrates the calculations; it doesn't fly the return legs or predict the score.
+
+At tick 173,901, RocketX was #2 on the [all-time board](examples/standings.json) at $13.79T in simulated net worth. This is a leaderboard snapshot, not a final result.
+
+The public update contains the portable planners and simulator programs. The live single-writer loop, company-specific flight plans and telemetry stay out of this checkout. Run the controller checks with Python 3:
+
+```sh
+python3 -B -m unittest discover -s test -p '*_test.py'
+```
 
 ## Code that runs during a mission
 

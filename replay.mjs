@@ -4,6 +4,8 @@ import { depart, arrive, refuel } from "./agent/flight.mjs";
 import { colony, node, config, kit, orbit } from "./examples/fixture.mjs";
 import { transfer } from "./agent/lambert.mjs";
 import { repairPlan } from "./agent/recovery.mjs";
+import { best } from "./agent/foundry.mjs";
+import { dvOf, shipFuel } from "./agent/freight.mjs";
 const rows = JSON.parse(
   readFileSync(new URL("./examples/standings.json", import.meta.url)),
 );
@@ -68,11 +70,43 @@ sick.assemblies.forEach((a, i) => {
 });
 sick.inventories[node] = {};
 const fix = repairPlan(sick, node, { [config.blueprint]: 22.6 });
-line("Recovery", `Scrap ${fix.scrap.length} healthy seeds, repair ${fix.repair.length}`);
+line(
+  "Recovery",
+  `Scrap ${fix.scrap.length} healthy seeds, repair ${fix.repair.length}`,
+);
 for (const f of flights.flown) {
   const t = transfer(flights.earth, f.target, f.departTick, f.tofTicks);
-  line("Transfer planner", `${f.name}: ${Math.round(t.total * 1000)} m/s planned, ${f.serverDvMs} m/s flown`);
+  line(
+    "Transfer planner",
+    `${f.name}: ${Math.round(t.total * 1000)} m/s planned, ${f.serverDvMs} m/s flown`,
+  );
 }
+const foundry = best(
+  { pgms: 100 },
+  { structural_parts: 10, avionics: 2 },
+  [{ code: "S", p: 2, a: 1, r: 0, v: 10000 }],
+  0,
+  { room: 3 },
+);
+line(
+  "Foundry",
+  "Build " +
+    Math.floor(foundry.S + 1e-8) +
+    " units and store " +
+    Math.round(foundry.stoP) +
+    " t of platinum-group metals",
+);
+const returnPlan = { dry: 45, load: 20, land: 12, cap: 110, ve: 4.6405 };
+const ship = { dry_mass_t: 45 };
+const dv = dvOf(returnPlan, ship, 50);
+line(
+  "Freight",
+  "Return burn budget: " +
+    dv.toFixed(2) +
+    " km/s; fuel for a 1.5 km/s leg: " +
+    shipFuel(returnPlan, 1.5).toFixed(1) +
+    " t",
+);
 for (const r of rows.slice(-8))
   line(
     "Public scores",
