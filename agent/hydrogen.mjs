@@ -1,0 +1,39 @@
+// Hydrogen boils off an open store at 0.5 to 1.1% a tick. A plant that runs ahead of the ships it feeds
+// turns ice into nothing, so the plant stops once the rock holds what its parked ships can load.
+const num = (o, k) => Number(o?.[k] || 0);
+// Hydrogen is one seventh of a full hydrolox tank by mass.
+export const tankRoom = (ship, blueprint) =>
+  Math.max(
+    0,
+    (ship.unit_count * (blueprint?.propellant_capacity_t || 0)) / 7 -
+      num(ship, "fuel_lh2_t"),
+  );
+export function overstock(t, node, { goal = 0, slack = 8000 } = {}) {
+  const here = Object.values(t.assemblies).filter(
+    (a) => a.node_id === node && !a.in_transit && a.health > 0.05,
+  );
+  const stored = num(t.inventories[node], "lh2");
+  const room = here.reduce((s, a) => {
+    const b = t.blueprints[a.blueprint_id];
+    return /^RX[EW]-/.test(a.label || "") ? s + tankRoom(a, b) : s;
+  }, 0);
+  const limit = Math.max(goal, room) * 1.1 + slack;
+  const stop =
+    stored <= limit
+      ? []
+      : here
+          .filter(
+            (a) =>
+              a.policy?.enabled &&
+              a.policy.recipe === "electrolyze_ice" &&
+              num(t.blueprints[a.blueprint_id], "process_rate") > 0,
+          )
+          .map((a) => a.id);
+  return { stored, limit, stop };
+}
+// Ticks to put `need` tonnes into tanks from the plant and the store. Ships are filled just before they
+// leave, so this sets the latest tick to start.
+export const fillTicks = (need, rate, stored = 0) =>
+  rate > 1
+    ? Math.max(2, Math.ceil(Math.max(0, need * 1.12 - stored * 0.8) / rate) + 4)
+    : Infinity;

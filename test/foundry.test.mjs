@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { budget, inventory } from "../agent/budget.mjs";
-import { best, assign, dig } from "../agent/foundry.mjs";
+import { affordable, best, assign, dig } from "../agent/foundry.mjs";
 import { shipFuel, dvOf, loadPer } from "../agent/freight.mjs";
 import { lp, worth } from "../agent/worth.mjs";
 
@@ -151,4 +151,82 @@ test("freight estimates stay within fuel and payload caps", () => {
   assert.ok(dvOf(p, ship, 50) > dvOf(p, ship, 25));
   assert.equal(loadPer(ship, 1.8, 100, 0.04), ship.cargo_capacity_t);
   assert.ok(loadPer(ship, 2.4, 45, 0.04) < ship.cargo_capacity_t);
+});
+
+test("the last free slots wait for a pad, and an urgent request goes first", () => {
+  const t = telemetry();
+  const hold = () => ({ ...inventory(t), free: 2 });
+  const orders = [open("demo-1"), open("RX Pad demo-120")];
+  const hot = new Map([["RX Pad demo-120", 230.6]]);
+  const kept = budget(t, orders, hold(), 250, new Set(), { reserve: 2 });
+  assert.deepEqual(kept.out, []);
+  const paid = budget(t, orders, hold(), 250, new Set(), { reserve: 2, hot });
+  assert.deepEqual(
+    paid.out.map((a) => a.label),
+    ["RX Pad demo-120"],
+  );
+});
+
+test("a request that keeps being turned away moves ahead of an equal newcomer", () => {
+  const waits = new Map([["demo-G", { first: 0, last: 19, priority: 200 }]]);
+  const t = telemetry();
+  const orders = [open("other-G1.20"), open("demo-G1.20")];
+  const run = (o) =>
+    budget(t, orders, { ...inventory(t), free: 1 }, 250, new Set(), o).out.map(
+      (a) => a.label,
+    );
+  assert.deepEqual(run({}), ["other-G1.20"]);
+  assert.deepEqual(run({ waits }), ["demo-G1.20"]);
+  assert.ok(!waits.has("demo-G") && waits.has("other-G"));
+});
+
+test("an urgent claim holds its slot through a tick in which it does not ask", () => {
+  const waits = new Map([
+    ["RX Pad demo-", { first: 10, last: 18, priority: 230 }],
+  ]);
+  const t = telemetry();
+  const run = (o) =>
+    budget(
+      t,
+      [open("demo-G1.20")],
+      { ...inventory(t), free: 1 },
+      250,
+      new Set(),
+      o,
+    );
+  assert.equal(run({}).out.length, 1);
+  assert.equal(run({ waits }).out.length, 0);
+  assert.equal(run({ waits }).stats.claims, 1);
+});
+
+test("a block that keeps its neighbours warm is not recycled", () => {
+  const t = telemetry();
+  const scrap = [{ kind: "scrap_assembly", assembly_id: "a" }];
+  const r = budget(t, scrap, inventory(t), 250, new Set(), {
+    keepWarm: (a) => a.id === "a",
+  });
+  assert.deepEqual(r.out, []);
+  assert.equal(r.stats.cold, 1);
+  assert.deepEqual(budget(t, scrap, inventory(t)).out, scrap);
+});
+
+test("worn blocks compete with new ones for the same parts", () => {
+  const design = [{ code: "S", p: 2, a: 1, r: 0, v: 10000 }];
+  const stock = { structural_parts: 10, avionics: 5 };
+  const x = best({}, stock, design, 0, { repair: { parts: 4, gain: 40000 } });
+  assert.ok(Math.abs(x.repair - 4) < 1e-6 && Math.abs(x.S - 3) < 1e-6);
+  const poor = best({}, stock, design, 0, { repair: { parts: 4, gain: 4000 } });
+  assert.ok(Math.abs(poor.S - 5) < 1e-6);
+});
+
+test("units go into a half-filled block before a new slot is paid for", () => {
+  const ds = [
+    { id: "x", p: 1, a: 1, r: 0, v: 100 },
+    { id: "y", p: 1, a: 1, r: 0, v: 110 },
+  ];
+  const stock = { p: 500, a: 500, r: 0 };
+  const half = [{ blueprint_id: "x", health: 1, unit_count: 9800 }];
+  assert.deepEqual(affordable(ds, stock, 90, 500), [0, 500]);
+  assert.deepEqual(affordable(ds, stock, 90, 500, half), [200, 300]);
+  assert.deepEqual(affordable(ds, stock, 200, 500), [0, 0]);
 });

@@ -6,6 +6,8 @@ import { transfer } from "./agent/lambert.mjs";
 import { repairPlan } from "./agent/recovery.mjs";
 import { best } from "./agent/foundry.mjs";
 import { dvOf, shipFuel } from "./agent/freight.mjs";
+import { outlook, pickWindows } from "./agent/windows.mjs";
+import { repairQueue } from "./agent/repairs.mjs";
 const rows = JSON.parse(
   readFileSync(new URL("./examples/standings.json", import.meta.url)),
 );
@@ -106,6 +108,40 @@ line(
     " km/s; fuel for a 1.5 km/s leg: " +
     shipFuel(returnPlan, 1.5).toFixed(1) +
     " t",
+);
+const body = flights.flown[0];
+const plan = pickWindows(
+  outlook(flights.earth, body.target, body.departTick),
+  body.departTick,
+  4,
+);
+for (const w of plan.windows.slice(0, 3))
+  line(
+    "Launch windows",
+    `Ticks ${w.from} to ${w.to}: ${w.best.burn.toFixed(2)} km/s, ${w.best.tof} ticks to Earth`,
+  );
+const worn = {
+  tick: 1,
+  blueprints: { demo: { fab_parts_t: 30, fab_avionics_t: 4, fab_rate: 1 } },
+  inventories: { [node]: { structural_parts: 700 } },
+  assemblies: Object.fromEntries(
+    [1, 0.95, 0.85, 0.8].map((health, i) => [
+      "block-" + i,
+      {
+        id: "block-" + i,
+        node_id: node,
+        blueprint_id: "demo",
+        unit_count: 100,
+        health,
+        cost_basis: 1e9,
+      },
+    ]),
+  ),
+};
+const fixes = repairQueue(worn, node);
+line(
+  "Repairs",
+  `${fixes.out.length} of 3 worn blocks repaired, ${Math.round(fixes.partsLeft)} t of parts left`,
 );
 for (const r of rows.slice(-8))
   line(

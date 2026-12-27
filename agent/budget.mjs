@@ -1,5 +1,12 @@
 // Budget against the last observed world, including one accepted batch that may still be waiting for its execution tick.
 // Take the prior batch and depleted nodes from the caller instead of loading live state.
+//
+// Options for budget():
+//   hot       Map of label -> priority for requests that go ahead of the rest, such as landing pads
+//   waits     Map kept by the caller between ticks. A request that keeps being turned away moves up slowly
+//   reserve   assembly slots only a pad under an arrival may take
+//   keepWarm  (assembly) => true when recycling it would leave its neighbours without heat
+const stem = (label) => label.replace(/[\d.]+$/, "");
 const mat = {
   structural_parts: "fab_parts_t",
   avionics: "fab_avionics_t",
@@ -70,7 +77,14 @@ export function inventory(t, prev = null) {
     free: Math.max(0, 2048 - A.length - prior),
   };
 }
-export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
+export function budget(
+  t,
+  acts,
+  hold,
+  cap = 250,
+  spentNodes = new Set(),
+  { hot, waits, reserve = 0, keepWarm } = {},
+) {
   const { idx, bag, debit, K, pending } = hold,
     B = t.blueprints,
     out = [],
@@ -88,9 +102,12 @@ export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
     },
     T = t.tick;
   const prod = (a) => a.kind === "build_assembly" || a.kind === "deploy_kit",
-    flight = (a) => /^RX[WE]-/.test(a.label || a.assembly_id || ""),
+    flight = (a) =>
+      /^RX(?:[WE]-|\s?Scope )/.test(a.label || a.assembly_id || ""),
     label = (a) => a.label || a.assembly_id;
+  // Storage that a full rock asked for by name is wanted even when the rock has nothing left to process.
   const SP = spentNodes,
+    asked = (id) => /-HD9\d+$/.test(t.assemblies[id]?.label || id || ""),
     isHold = (bp) => /^RX (Value H24X|Hold|Silo)/.test(B[bp]?.name || "");
   const drop = new Set(
     acts
@@ -98,6 +115,7 @@ export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
         (a) =>
           a.kind === "build_assembly" &&
           a.label &&
+          !asked(a.label) &&
           SP.has(a.node_id) &&
           isHold(a.blueprint_id),
       )
@@ -109,6 +127,7 @@ export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
         drop.has(a.label) ||
         drop.has(a.assembly_id) ||
         (a.kind === "expand_facility" &&
+          !asked(a.assembly_id) &&
           SP.has(idx[a.assembly_id]?.node) &&
           isHold(idx[a.assembly_id]?.bp))
       ),
@@ -179,6 +198,18 @@ export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
           e +
           (a.kind === "deploy_kit" ? -4 : /Silo|Hold/.test(nm) ? -2 : 0);
     }
+    priority = Math.max(priority, hot?.get(a.label) ?? 0);
+    if (waits) {
+      const w = waits.get(stem(a.label));
+      if (!w || T - w.last > 6)
+        waits.set(stem(a.label), { first: T, last: T, priority });
+      else {
+        w.last = T;
+        w.priority = priority;
+        if (priority >= 150 && priority < 215.9)
+          priority += Math.min(3.5, (T - w.first) / 80);
+      }
+    }
     if (idx[a.label] || pending.has(a.label) || pending.has(a.kit_id)) {
       skip.add(a.label);
       s.dup++;
@@ -187,11 +218,33 @@ export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
     list.push({ lab: a.label, priority });
     if (priority >= 100) s.early = (s.early || 0) + 1;
   }
+  // An urgent request that asks only every few ticks keeps its place in line in between.
+  const claims = [...(waits || [])]
+    .filter(
+      ([k, w]) =>
+        w.priority >= 228 &&
+        T > w.last &&
+        T - w.last <= 4 &&
+        !list.some((q) => stem(q.lab) === k),
+    )
+    .map(([, w]) => w.priority);
+  const kept = Math.max(
+    0,
+    reserve - list.filter((q) => q.priority >= 230.5).length,
+  );
+  s.claims = claims.length;
   let room = Math.max(0, hold.free - reserved),
-    space = Math.max(0, room - Math.min(24, acts.want || 0));
+    space = Math.max(
+      0,
+      room - claims.length - kept - Math.min(24, acts.want || 0),
+    );
   s.want = acts.want || 0;
   for (const q of list.sort((x, y) => y.priority - x.priority)) {
-    if (q.priority >= 100 ? room > 0 : space > 0) {
+    const open =
+      room -
+      claims.filter((p) => p > q.priority).length -
+      (q.priority >= 230.5 ? 0 : kept);
+    if (q.priority >= 100 ? open > 0 : space > 0) {
       room--;
       space--;
     } else {
@@ -199,6 +252,10 @@ export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
       s.held++;
       (s.hl ??= []).push(q.lab);
     }
+  }
+  if (waits) {
+    for (const q of list) if (!skip.has(q.lab)) waits.delete(stem(q.lab));
+    for (const [k, w] of waits) if (T - w.last > 50) waits.delete(k);
   }
   const cover = (node, bp) => {
     const b = B[bp];
@@ -281,6 +338,13 @@ export function budget(t, acts, hold, cap = 250, spentNodes = new Set()) {
       out.push(action);
       continue;
     } else if (a.kind === "scrap_assembly") {
+      const x =
+        keepWarm &&
+        Object.values(t.assemblies).find((x) => x.id === a.assembly_id);
+      if (x && keepWarm(x)) {
+        s.cold = (s.cold || 0) + 1;
+        continue;
+      }
       if (growing.has(a.assembly_id) || gone.has(a.assembly_id)) {
         s.dup++;
         continue;

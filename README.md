@@ -15,7 +15,7 @@ node replay.mjs
 node --test test/*.test.mjs
 ```
 
-No packages, login or network connection required. The replay runs the flight, colony, foundry and freight planners on synthetic telemetry. The last eight lines are [actual public scores](examples/standings.json) from the all-time NEV board, rounded to the nearest simulated dollar.
+No packages, login or network connection required. The replay runs the flight, colony, foundry, freight and launch-window planners on synthetic telemetry. The last eight lines are [actual public scores](examples/standings.json) from the all-time NEV board, rounded to the nearest simulated dollar.
 
 ## What changed after the first launch
 
@@ -73,10 +73,37 @@ The [freight estimates](agent/freight.mjs) cover return burn, fuel and cargo siz
 
 At tick 173,901, RocketX was #2 on the [all-time board](examples/standings.json) at $13.79T in simulated net worth. This is a leaderboard snapshot, not a final result.
 
-The public update contains the portable planners and simulator programs. The live single-writer loop, company-specific flight plans and telemetry stay out of this checkout. Run the controller checks with Python 3:
+The public update contains the portable planners and simulator programs. The live single-writer loop, freight routing and pricing, company-specific flight plans and telemetry stay out of this checkout while the event is running. Run the controller checks with Python 3:
 
 ```sh
 python3 -B -m unittest discover -s test -p '*_test.py'
+```
+
+## December 26: keeping what was built
+
+RocketX went back to first on December 25, around tick 175,600. At tick 190,818 it was #1 at $22.14T in simulated net worth. The event is still running.
+
+Most of this update looks after equipment that already exists.
+
+- A flight landing on bare ground takes about 7% of the health off everything around it. The [pad planner](agent/pads.mjs) asks for a landing pad up to 24 ticks before an arrival, and the [batch budget](agent/budget.mjs) can hold the last free assembly slots for it.
+- The [repair queue](agent/repairs.mjs) spends parts where they restore the most value. The [ore planner](agent/foundry.mjs) now weighs repairs against new blocks for the same parts.
+- Finished blocks freeze when the machines that shared their solar panels are recycled. The [heat budget](agent/warmth.mjs) refuses that scrap order and sizes panels for the far end of the orbit.
+- Hydrogen boils off at 0.5 to 1.1% a tick in open storage. The [hydrogen check](agent/hydrogen.mjs) stops the fuel plant once the parked ships are covered.
+- A storage block wears while it is switched on. The [storage planner](agent/doors.mjs) opens only the room the current work needs.
+
+For trips to Earth, the [window planner](agent/windows.mjs) uses a faster Lambert solver and picks departures for a whole queue of ships. Its velocities match the reference solver to within 1 mm/s in the tests.
+
+There are 17 new simulator programs. They cover [re-entry with a computed landing burn](flight/ret_entry_v4.py), a [two-pulse asteroid descent](flight/nea_descent_v7.py), Moon [landing](flight/luna_descent_v1.py) and [launch](flight/luna_ascent_v1.py), ice mining, venting, and parked blocks that stay off when their battery is empty. Five landers have set down on the Moon and two were lost on the way. The Moon launch program has not flown in the game yet.
+
+## When a process fails
+
+The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.
+
+It will not restart the mission loop while a sent batch has no recorded result, because the loop could order the same builds twice. Compare that batch with the stream receipts first. The live run does the same job with a `launchd` check every minute, so it also comes back after a reboot.
+
+```sh
+node agent/supervisor.mjs                    # recorder only
+RX_WRITE=enable node agent/supervisor.mjs    # recorder and mission loop
 ```
 
 ## Code that runs during a mission

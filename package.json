@@ -8,6 +8,6 @@
   },
   "scripts": {
     "demo": "node replay.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs && python3 -B -m unittest discover -s test -p '*_test.py'"
   }
 }

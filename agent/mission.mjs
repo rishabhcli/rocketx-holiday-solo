@@ -92,6 +92,11 @@ if (mode === "preview") {
   try {
     do {
       await cycle();
+      // Heartbeat for agent/supervisor.mjs, written even when the tick has not moved.
+      fs.writeFileSync(
+        DIR + "mission.status.json",
+        JSON.stringify({ pid: process.pid, tick: saved.tick }),
+      );
       await sleep(20000);
     } while (Date.now() < until);
   } finally {

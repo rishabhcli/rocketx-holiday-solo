@@ -26,6 +26,8 @@ export function best(res, inv, ds, lam, o = {}) {
     "stoT",
     "stoR",
     ...ds.map((d) => d.code),
+    // o.repair = { parts, gain }: worn blocks take parts too, up to what brings them back to full health
+    ...(o.repair ? ["repair"] : []),
   ];
   const rows = [],
     b = [];
@@ -51,9 +53,10 @@ export function best(res, inv, ds, lam, o = {}) {
     num(inv, "refined_rare") * k,
   );
   row(
-    { parts: -1.25, alloy: -1.25, ...each("p") },
+    { parts: -1.25, alloy: -1.25, ...each("p"), repair: 1 },
     num(inv, "structural_parts") * k,
   );
+  if (o.repair) row({ repair: 1 }, o.repair.parts * k);
   row({ avio: -0.65, alloy: -0.18, ...each("a") }, num(inv, "avionics") * k);
   row({ alloy: 0.15, carb: -0.28, stoP: 1 }, g("pgms"));
   row({ smelt: 3.2, carb: 2.4 }, g("regolith"));
@@ -81,15 +84,55 @@ export function best(res, inv, ds, lam, o = {}) {
           ? o.vT || 2300
           : n === "stoR"
             ? o.vR || 1300
-            : RCP[n]
-              ? -1
-              : ds.find((d) => d.code === n).v - lam,
+            : n === "repair"
+              ? o.repair.gain / o.repair.parts
+              : RCP[n]
+                ? -1
+                : ds.find((d) => d.code === n).v - lam,
     ),
     rows,
     b,
   );
   const x = Object.fromEntries(names.map((n, i) => [n, s.x[i] / k]));
   return x;
+}
+
+// Units of each design to build from finished stock. A block under 10,000 units has room that is already
+// paid for, so units that fit there carry a third of the charge for a new assembly slot.
+export function affordable(ds, stock, slotCost, units, blocks = []) {
+  const opts = ds.flatMap((d, i) => {
+    const room = blocks
+      .filter((a) => a.blueprint_id === d.id && a.health > 0.3 && !a.in_transit)
+      .reduce((q, a) => q + Math.max(0, 10000 - a.unit_count), 0);
+    return room
+      ? [
+          { d, i, room },
+          { d, i, room: 0 },
+        ]
+      : [{ d, i, room: 0 }];
+  });
+  const k = 1e-3,
+    rows = [],
+    rhs = [];
+  for (const q of ["p", "a", "r"]) {
+    rows.push(opts.map(({ d }) => d[q] || 0));
+    rhs.push(Math.max(0, stock[q] || 0) * k);
+  }
+  rows.push(opts.map(() => 1));
+  rhs.push(Math.max(0, units) * k);
+  opts.forEach((o, i) => {
+    if (!o.room) return;
+    rows.push(opts.map((_, j) => +(i === j)));
+    rhs.push(o.room * k);
+  });
+  const z = lp(
+    opts.map((o) => (o.d.v - (o.room ? slotCost * 0.31 : slotCost)) * k),
+    rows,
+    rhs,
+  );
+  const out = ds.map(() => 0);
+  opts.forEach((o, i) => (out[o.i] += z.x[i] / k));
+  return out.map((x) => Math.floor(x + 1e-6));
 }
 
 // split a list of machine blocks between jobs in the wanted proportions, keeping current jobs where possible

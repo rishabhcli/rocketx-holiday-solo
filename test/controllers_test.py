@@ -44,3 +44,49 @@ class Controllers(unittest.TestCase):
         result = step({'inv_water_ice': 60, 'storage_cap_t': 100}, {})
         self.assertEqual(result['recipe'], 'electrolyze_ice')
         self.assertEqual(result['drill_rpm'], 0)
+
+    def test_reentry_waits_then_burns(self):
+        step = program('ret_entry_v4', 'step')
+        fast = step({'alt_m': 7e4, 'v_air_ms': 9500, 'v_radial_ms': -300,
+                     'v_tangential_ms': 9400, 'mass_t': 300}, {})
+        self.assertEqual(fast['throttle'], 0.0)
+        low = {'alt_m': 5000, 'v_air_ms': 300, 'v_surface_ms': 300, 'v_radial_ms': -280,
+               'mass_t': 300, 'stage_fuel_t': 30, 'max_thrust_kn': 8000,
+               'engine_count': 6, 'dyn_pressure_pa': 30000}
+        mem = {}
+        self.assertEqual(step(low, mem)['throttle'], 0.0)
+        burn = step(dict(low, alt_m=300), mem)
+        self.assertEqual(mem['burn'], 1)
+        self.assertGreaterEqual(burn['throttle'], 0.32)
+        self.assertLessEqual(burn['throttle'], 1.0)
+        self.assertEqual(step(dict(low, stage_fuel_t=0), {})['throttle'], 0.0)
+
+    def test_moon_programs_stop_cleanly(self):
+        for name in ('luna_descent_v1', 'moon_descent_v1'):
+            step = program(name, 'step')
+            down = step({'alt_m': 0.2, 'max_thrust_kn': 500}, {})
+            self.assertTrue(down['anchor_grapple'], name)
+            self.assertEqual(down['throttle'], 0.0, name)
+        ascent = program('luna_ascent_v1', 'step')
+        sample = {'alt_m': 10, 'max_thrust_kn': 2000, 'mass_t': 200, 'engine_count': 4}
+        self.assertGreaterEqual(ascent(sample, {})['throttle'], 0.32)
+        self.assertEqual(ascent(sample, {'done': 1})['throttle'], 0.0)
+
+    def test_cold_block_with_an_empty_battery_stays_off(self):
+        step = program('rx_dark1')
+        sick = {'has_active_fault': True, 'anomaly_code': 'solar_array',
+                'bus_temp_k': 260, 'battery_pct': 60}
+        self.assertTrue(step(sick, {})['enabled'])
+        self.assertFalse(step(dict(sick, battery_pct=5), {})['enabled'])
+        self.assertFalse(step(dict(sick, anomaly_code='thermal_bus'), {})['enabled'])
+        self.assertFalse(step(dict(sick, bus_temp_k=230), {})['enabled'])
+
+    def test_vents_never_take_more_than_the_overflow(self):
+        for name in ('rx_trim1', 'rx_purge5'):
+            step = program(name)
+            self.assertNotIn('vent', step({'storage_cap_t': 1e6, 'storage_used_t': 5e5}, {}))
+            full = {'storage_cap_t': 1e6, 'storage_used_t': 1e6,
+                    'inv_regolith': 6e5, 'inv_lox': 1e5, 'inv_metals': 3e5}
+            vent = step(full, {})['vent']
+            self.assertLessEqual(sum(vent.values()), 1e6 - 0.93e6 + 1, name)
+            self.assertNotIn('structural_parts', vent)
