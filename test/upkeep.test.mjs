@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { repairCost, repairQueue } from "../agent/repairs.mjs";
+import { partsFloor, repairCost, repairQueue } from "../agent/repairs.mjs";
+import { charge, holdBuilds } from "../agent/batteries.mjs";
+import {
+  hidden,
+  keepNotes,
+  orphans,
+  reachable,
+} from "../agent/blackout.mjs";
 import {
   heatBudget,
   heatNeed,
@@ -215,4 +222,71 @@ test("storage opens for work and closes again when the rock is quiet", () => {
   assert.deepEqual(choose(blocks, 0).close, ["shop"]);
   assert.ok(roomNeeded({ used: 5e5, total, rate: 4e4, active: true }) > need);
   assert.equal(roomNeeded({ used: 2.2e6, total, rate: 4e4, active: true }), 0);
+});
+
+test("launch rocks keep hulls for the next fleets and let repairs have the rest", () => {
+  assert.equal(partsFloor(5e4), 5e4);
+  // nothing on the rock to make parts from: the whole plan stays reserved
+  assert.equal(partsFloor(2e6), 2e6);
+  assert.equal(partsFloor(2e6, { metals: 1e7 }), 2e6);
+  const some = partsFloor(2e6, { metals: 1.2e6, refined_rare: 2e5 });
+  assert.equal(Math.round(some), 1e6);
+  const rich = { metals: 1e8, rare_earths: 1e8 };
+  assert.equal(partsFloor(2e6, {}, rich), 1.2e5);
+});
+
+test("no new block goes up where the batteries are nearly empty", () => {
+  const cells = { ...blueprints.block, battery_capacity_kwh: 2000 };
+  const at = (battery_kwh, extra = {}) => {
+    const t = world([asm("old", "block", { battery_kwh, ...extra })]);
+    return { ...t, blueprints: { ...blueprints, block: cells } };
+  };
+  const batch = [
+    { kind: "build_assembly", blueprint_id: "block", node_id: node, label: "n" },
+    { kind: "set_policy", assembly_id: "n", enabled: true },
+    { kind: "expand_facility", assembly_id: "old", add_units: 5 },
+    { kind: "build_assembly", blueprint_id: "shop", node_id: node, label: "s" },
+  ];
+  assert.equal(charge(at(1e5), node).share, 0.5);
+  assert.deepEqual(holdBuilds(at(1e5), batch).actions, batch);
+  // a workshop may still go up: it is what brings the panels
+  const cold = holdBuilds(at(2e4), batch);
+  assert.deepEqual(cold.actions, [batch[3]]);
+  assert.deepEqual(cold.held, [node, node]);
+  // no reading is no reason to stop
+  const dark = at(0, { link_tier: "occluded_blackout" });
+  assert.deepEqual(holdBuilds(dark, batch).actions, batch);
+});
+
+test("a rock behind the Sun keeps its notes, and lost ones are found again", () => {
+  const away = { link_tier: "occluded_blackout" },
+    closed = {
+      policy: { enabled: false },
+      site_autonomy_program_id: "parked",
+    };
+  const store = (id, extra) => asm(id, "store", { ...closed, ...extra });
+  const t = world([
+    store("here"),
+    store("forgotten"),
+    store("far", { node_id: "ast_far", ...away }),
+  ]);
+  t.blueprints = {
+    ...blueprints,
+    store: { id: "store", name: "RX Value Store", cargo_capacity_t: 100 },
+  };
+  const notes = {
+    here: { node },
+    gone: { node },
+    far: { node: "ast_far" },
+    unseen: { node: "ast_far" },
+  };
+  assert.deepEqual([...hidden(t)], ["ast_far"]);
+  const k = keepNotes(notes, t);
+  assert.deepEqual(Object.keys(k.notes), ["here", "far", "unseen"]);
+  assert.deepEqual(k.dropped, ["gone"]);
+  assert.deepEqual(orphans(t, k.notes, "parked"), ["forgotten"]);
+  const open = (assembly_id) => ({ kind: "set_policy", assembly_id });
+  const r = reachable(t, [open("here"), open("far")]);
+  assert.deepEqual(r.send, [open("here")]);
+  assert.deepEqual(r.wait, [open("far")]);
 });

@@ -95,11 +95,25 @@ For trips to Earth, the [window planner](agent/windows.mjs) uses a faster Lamber
 
 There are 17 new simulator programs. They cover [re-entry with a computed landing burn](flight/ret_entry_v4.py), a [two-pulse asteroid descent](flight/nea_descent_v7.py), Moon [landing](flight/luna_descent_v1.py) and [launch](flight/luna_ascent_v1.py), ice mining, venting, and parked blocks that stay off when their battery is empty. Five landers have set down on the Moon and two were lost on the way. The Moon launch program has not flown in the game yet.
 
+## December 27: rocks behind the Sun
+
+At tick 209,946 RocketX was #1 at $24.16T in simulated net worth. The event is still running.
+
+When an asteroid passes behind the Sun it sends no telemetry and takes no commands. The storage controller read that as "nothing here" and forgot which blocks it had closed. When the rock came back, its storage stayed shut and its machines stopped with full stores. The [blackout notes](agent/blackout.mjs) now keep an entry until the rock is visible and the block really is gone. They also find closed blocks that an earlier version lost track of.
+
+- Two new blocks froze on one rock because its batteries were already empty when they were built. The [battery guard](agent/batteries.mjs) holds new blocks until the rock is back above 25% charge.
+- Launch rocks were saving parts for every hull until the end of the race, so nothing there got repaired. The [repair planner](agent/repairs.mjs) now saves enough for the next few fleets and counts on the metal still in the ground for the rest.
+- A [low-power program](flight/rx_dark4.py) keeps the coolant loops folded whenever a parked block is below 270 K. On the worst rock, heating fell from 606 MW to 7 MW.
+- Ice sites were venting oxygen that their stored hydrogen needed. The [new ice programs](flight/rx_ice3.py) keep 6.6 tonnes of oxygen for each tonne of hydrogen.
+- One freighter reached Earth with empty tanks and was lost. It had been given a cargo-shuttle program whose cooler was too weak for the trip. Freighters now fly a [transit program](flight/rx_ret11.py) that puts almost all of its solar power into the cooler.
+
+[Re-entry version 5](flight/ret_entry_v5.py) steps the landing burn forward in time before lighting the engines, so it can start as late as the fuel allows.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.
 
-It will not restart the mission loop while a sent batch has no recorded result, because the loop could order the same builds twice. Compare that batch with the stream receipts first. The live run does the same job with a `launchd` check every minute, so it also comes back after a reboot.
+It will not restart the mission loop while a sent batch has no recorded result, because the loop could order the same builds twice. Compare that batch with the stream receipts first. The live run does the same job with a `launchd` check every minute, so it also comes back after a reboot. That happened on December 27: the machine restarted, and the recorder and mission loop were running again about 80 ticks (seven minutes) later without a manual start.
 
 ```sh
 node agent/supervisor.mjs                    # recorder only

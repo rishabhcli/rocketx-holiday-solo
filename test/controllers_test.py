@@ -90,3 +90,26 @@ class Controllers(unittest.TestCase):
             vent = step(full, {})['vent']
             self.assertLessEqual(sum(vent.values()), 1e6 - 0.93e6 + 1, name)
             self.assertNotIn('structural_parts', vent)
+
+    def test_low_power_program_asks_for_less_heat(self):
+        sample = {'bus_temp_k': 245, 'battery_pct': 40}
+        heat = [program(name)(sample, {})['heater_kw']
+                for name in ('rx_park2', 'rx_dark2', 'rx_dark4')]
+        self.assertEqual(heat, sorted(heat, reverse=True))
+        self.assertGreater(heat[1], heat[2])
+        self.assertEqual(program('rx_dark4')(sample, {})['coolant_loop'], 'stowed')
+        self.assertEqual(program('rx_dark2')(sample, {})['coolant_loop'], 'dual')
+
+    def test_ice_sites_keep_the_oxygen_their_hydrogen_needs(self):
+        stock = {'storage_cap_t': 1e6, 'storage_used_t': 5e5, 'inv_lox': 3e5}
+        for old, new in (('rx9_free2', 'rx9_free4'), ('rx_ice2', 'rx_ice3')):
+            self.assertIn('lox', program(old)(dict(stock, inv_lh2=5e4), {}).get('vent', {}), old)
+            self.assertNotIn('lox', program(new)(dict(stock, inv_lh2=5e4), {}).get('vent', {}), new)
+
+    def test_reentry_v5_holds_fire_high_up_and_with_empty_tanks(self):
+        step = program('ret_entry_v5', 'step')
+        self.assertEqual(step({'alt_m': 7e4, 'v_air_ms': 9500, 'v_radial_ms': -300,
+                               'v_tangential_ms': 9400, 'mass_t': 300}, {})['throttle'], 0.0)
+        self.assertEqual(step({'alt_m': 900, 'v_air_ms': 200, 'v_radial_ms': -190,
+                               'mass_t': 300, 'stage_fuel_t': 0,
+                               'max_thrust_kn': 8000, 'engine_count': 6}, {})['throttle'], 0.0)

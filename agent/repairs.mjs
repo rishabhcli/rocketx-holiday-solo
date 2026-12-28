@@ -12,6 +12,18 @@ export function repairCost(blueprint, units, health) {
     avionics: health < 0.7 ? 0.1 * blueprint.fab_avionics_t * units : 0,
   };
 }
+// Parts a launch rock holds back from repairs. `planned` covers every hull until the end of the race, and
+// holding all of it meant no block there was ever repaired. The next few fleets keep their hulls; later
+// ones count on the metal and rare earths still lying on the rock, at 80% of what those would make.
+export function partsFloor(planned, stock = {}, ground = {}, near = 1.2e5) {
+  if (planned <= near) return planned;
+  const metals = num(stock, "metals") + 0.9 * num(ground, "metals"),
+    rare =
+      num(stock, "refined_rare") +
+      0.3 * (num(stock, "rare_earths") + 0.9 * num(ground, "rare_earths"));
+  const later = Math.min(metals / 1.2, rare / 0.2) * 1.25;
+  return Math.max(near, planned - later * 0.8);
+}
 // `keep` holds stock promised to other orders. The caller turns `out` into one batch.
 export function repairQueue(
   t,
