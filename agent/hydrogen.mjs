@@ -37,3 +37,19 @@ export const fillTicks = (need, rate, stored = 0) =>
   rate > 1
     ? Math.max(2, Math.ceil(Math.max(0, need * 1.12 - stored * 0.8) / rate) + 4)
     : Infinity;
+// Which program a closed block should run. The low-power programs save heat but have no cooler, so a cooled
+// store on one of them loses about 0.5% of its hydrogen a tick. While real fuel lies on the rock the store
+// keeps its cooled program, even when the batteries there are low.
+export function parkedProgram(
+  t,
+  assembly,
+  { cooled, plain, lowPower, lowBattery = false, coldFrom = 1.5e4 },
+) {
+  const cooledStore = /^RX Value H24X/.test(
+    t.blueprints[assembly.blueprint_id]?.name || "",
+  );
+  if (cooledStore && num(t.inventories[assembly.node_id], "lh2") > coldFrom)
+    return cooled;
+  if (lowBattery) return lowPower;
+  return cooledStore ? cooled : plain;
+}

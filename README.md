@@ -104,6 +104,7 @@ When an asteroid passes behind the Sun it sends no telemetry and takes no comman
 - Two new blocks froze on one rock because its batteries were already empty when they were built. The [battery guard](agent/batteries.mjs) holds new blocks until the rock is back above 25% charge.
 - Launch rocks were saving parts for every hull until the end of the race, so nothing there got repaired. The [repair planner](agent/repairs.mjs) now saves enough for the next few fleets and counts on the metal still in the ground for the rest.
 - A [low-power program](flight/rx_dark4.py) keeps the coolant loops folded whenever a parked block is below 270 K. On the worst rock, heating fell from 606 MW to 7 MW.
+- That program has no cooler, and it was also being put on a store full of liquid hydrogen, which then lost about 0.5% a tick before a launch. The [hydrogen planner](agent/hydrogen.mjs) now leaves a cooled store on its [cooled program](flight/rx_cold2.py) while it holds fuel.
 - Ice sites were venting oxygen that their stored hydrogen needed. The [new ice programs](flight/rx_ice3.py) keep 6.6 tonnes of oxygen for each tonne of hydrogen.
 - One freighter reached Earth with empty tanks and was lost. It had been given a cargo-shuttle program whose cooler was too weak for the trip. Freighters now fly a [transit program](flight/rx_ret11.py) that puts almost all of its solar power into the cooler.
 

@@ -14,7 +14,11 @@ import {
   keepsWarm,
   panelsNeeded,
 } from "../agent/warmth.mjs";
-import { fillTicks, overstock } from "../agent/hydrogen.mjs";
+import {
+  fillTicks,
+  overstock,
+  parkedProgram,
+} from "../agent/hydrogen.mjs";
 import { padPlan } from "../agent/pads.mjs";
 import { capacityFor, choose, fillLine, roomNeeded } from "../agent/doors.mjs";
 
@@ -289,4 +293,21 @@ test("a rock behind the Sun keeps its notes, and lost ones are found again", () 
   const r = reachable(t, [open("here"), open("far")]);
   assert.deepEqual(r.send, [open("here")]);
   assert.deepEqual(r.wait, [open("far")]);
+});
+
+test("a cooled store keeps its cooler while fuel is in it, even on low batteries", () => {
+  const store = asm("store", "cold"),
+    block = asm("block", "block");
+  const at = (lh2) => {
+    const t = world([store, block], { lh2 });
+    const cold = { id: "cold", name: "RX Value H24X" };
+    return { ...t, blueprints: { ...blueprints, cold } };
+  };
+  const programs = { cooled: "cold", plain: "park", lowPower: "dark" };
+  const low = { ...programs, lowBattery: true };
+  assert.equal(parkedProgram(at(5e5), store, low), "cold");
+  assert.equal(parkedProgram(at(5e5), block, low), "dark");
+  assert.equal(parkedProgram(at(1e3), store, low), "dark");
+  assert.equal(parkedProgram(at(1e3), store, programs), "cold");
+  assert.equal(parkedProgram(at(5e5), block, programs), "park");
 });
