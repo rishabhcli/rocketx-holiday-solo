@@ -110,6 +110,13 @@ When an asteroid passes behind the Sun it sends no telemetry and takes no comman
 
 [Re-entry version 5](flight/ret_entry_v5.py) steps the landing burn forward in time before lighting the engines, so it can start as late as the fuel allows.
 
+## December 28: orders that cancel each other
+
+Several planners write into the same batch, and two bugs came from that. The [order checks](agent/orders.mjs) cover both.
+
+- A fleet had cargo and fuel but no ships. The planner that rests workshops during fuel storing kept removing the order that was meant to wake the workshop. After the fix the fleet left five ticks later.
+- A rock without a powered workshop kept asking for solar panels. The server would have refused the order, so it was dropped, but only after it had taken a free slot every third tick. It is now dropped first and tried again after 30 ticks.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.

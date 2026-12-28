@@ -19,6 +19,7 @@ import {
   overstock,
   parkedProgram,
 } from "../agent/hydrogen.mjs";
+import { buildable, rest } from "../agent/orders.mjs";
 import { padPlan } from "../agent/pads.mjs";
 import { capacityFor, choose, fillLine, roomNeeded } from "../agent/doors.mjs";
 
@@ -310,4 +311,44 @@ test("a cooled store keeps its cooler while fuel is in it, even on low batteries
   assert.equal(parkedProgram(at(1e3), store, low), "dark");
   assert.equal(parkedProgram(at(1e3), store, programs), "cold");
   assert.equal(parkedProgram(at(5e5), block, programs), "park");
+});
+
+test("a workshop called up for a launch is not put back to rest", () => {
+  const wake = (assembly_id) => [
+    { kind: "bind_site_autonomy", assembly_id, program_id: "work" },
+    { kind: "set_policy", assembly_id, enabled: true },
+  ];
+  const batch = [
+    ...wake("yard"),
+    ...wake("idle"),
+    { kind: "repair_assembly", assembly_id: "idle" },
+  ];
+  const r = rest(batch, new Set(["yard", "idle"]), new Set(["yard"]));
+  assert.deepEqual(r.actions, [batch[0], batch[1], batch[4]]);
+  assert.deepEqual([...r.resting], ["idle"]);
+});
+
+test("a build nobody can carry out is dropped before it takes a slot, then retried later", () => {
+  const batch = [
+    {
+      kind: "build_assembly",
+      node_id: node,
+      label: "panels",
+      use_local_fabrication: true,
+    },
+    { kind: "set_policy", assembly_id: "panels", enabled: true },
+  ];
+  const dead = world([asm("shop", "shop", { last_power_ratio: 0 })]);
+  const live = world([asm("shop", "shop")]);
+  const first = buildable(dead, batch);
+  assert.deepEqual(first.actions, []);
+  assert.deepEqual(first.dropped, ["panels"]);
+  assert.deepEqual(first.tried, { [node]: 100 });
+  // power is back, but the rock waits its turn
+  const soon = buildable({ ...live, tick: 129 }, batch, first.tried);
+  assert.deepEqual(soon.actions, []);
+  assert.deepEqual(soon.tried, first.tried);
+  const later = buildable({ ...live, tick: 130 }, batch, first.tried);
+  assert.deepEqual(later.actions, batch);
+  assert.deepEqual(buildable(live, batch).actions, batch);
 });
