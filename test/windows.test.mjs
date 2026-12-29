@@ -71,3 +71,27 @@ test("waiting ships get enough departures, and a small saving is not worth a lon
     windows: [],
   });
 });
+
+test("a departure has to stay under the arrival cap when its order is late", () => {
+  const body = flown[0].target;
+  const arrival = (depart, tof) => {
+    const [r2, v2] = state(earth, depart + tof);
+    const l = solve(state(body, depart)[0], r2, tof * HOURS_PER_TICK * 3600);
+    return Math.hypot(l[3] - v2[0], l[4] - v2[1], l[5] - v2[2]);
+  };
+  const tooFast = (late, maxArrival) =>
+    outlook(earth, body, 119000, { span: 1200, maxArrival, late }).filter(
+      (r) =>
+        Number.isFinite(r.burn) &&
+        [1, 2].some((k) => arrival(r.depart + k, r.tof) > maxArrival),
+    ).length;
+  // caps set just above a real arrival, so that a late order goes over them
+  let risky = 0;
+  for (const r of outlook(earth, body, 119000, { span: 1200, late: 0 })) {
+    if (!Number.isFinite(r.burn)) continue;
+    const cap = r.arrive + 1e-6;
+    risky += tooFast(0, cap);
+    assert.equal(tooFast(2, cap), 0);
+  }
+  assert.ok(risky > 0);
+});

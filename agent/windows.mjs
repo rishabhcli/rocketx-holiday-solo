@@ -67,6 +67,8 @@ const gap = (l, k, v) =>
 
 // Cheapest burn home for every departure in the span. Leaving a small body costs almost nothing, so the
 // burn is the difference between the transfer orbit and the body's own velocity.
+// An order can arrive a tick or two late while its flight time stays as ordered, and on some routes that
+// adds a lot of arrival speed. A departure only counts if it stays under the cap for `late` more ticks.
 export function outlook(
   earth,
   body,
@@ -78,6 +80,7 @@ export function outlook(
     maxTof = 3600,
     tofStep = 120,
     maxArrival = 13.2,
+    late = 2,
   } = {},
 ) {
   const seen = new Map(),
@@ -86,6 +89,16 @@ export function outlook(
     let e = seen.get(k);
     if (!e) seen.set(k, (e = state(earth, k)));
     return e;
+  };
+  const arrival = (k, tof) => {
+    const [r2, v2] = at(k + tof),
+      l = solve(state(body, k)[0], r2, tof * TICK_S);
+    return l ? gap(l, 3, v2) : Infinity;
+  };
+  const holds = (k, tof) => {
+    for (let i = 1; i <= late; i++)
+      if (arrival(k + i, tof) > maxArrival) return false;
+    return true;
   };
   for (let d = 0; d <= span; d += step) {
     const [r1, v1] = state(body, tick + d);
@@ -97,7 +110,7 @@ export function outlook(
       const arrive = gap(l, 3, v2);
       if (arrive > maxArrival) continue;
       const burn = gap(l, 0, v1);
-      if (!best || burn < best.burn)
+      if ((!best || burn < best.burn) && holds(tick + d, tof))
         best = { depart: tick + d, tof, burn, arrive };
     }
     rows.push(best || { depart: tick + d, tof: 0, burn: Infinity, arrive: 0 });

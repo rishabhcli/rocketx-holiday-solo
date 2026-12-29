@@ -125,11 +125,13 @@ Two launches went wrong over fuel. The [hydrogen planner](agent/hydrogen.mjs) ha
 - One fleet missed its window because the planner used the full speed of the fuel plant. The rock had little ice in store, so the plant could go no faster than the drill, and fuelling started too late.
 - Another fleet left with 112,000 of a possible 172,000 tonnes while the plant was still filling it. It now waits if the last ice can cover at least half of what is missing and the window is still open.
 
-## December 29: the last workshop
+## December 29: the last workshop and a late order
 
 A recycling limit was set too high and three workshops were scrapped. At one of them, shuttles were waiting for a landing pad that only a workshop can build. It had to be rebuilt before they could leave. The [recycling rules](agent/recycle.mjs) now keep the last workshop on a rock while a ship is there or on its way.
 
 The same file finds ships that no mission has named for 8,000 ticks. Five of them had been holding assembly slots.
+
+A third freighter burned up on entry because its launch order arrived one tick late. On that route a single tick adds about 0.2 km/s of entry speed, which was more than the heatshield could take. The [window planner](agent/windows.mjs) now accepts a departure only if it stays under the speed cap when it leaves up to two ticks late.
 
 ## When a process fails
 
