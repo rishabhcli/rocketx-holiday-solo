@@ -21,6 +21,7 @@ import {
 } from "../agent/hydrogen.mjs";
 import { buildable, rest } from "../agent/orders.mjs";
 import { padPlan } from "../agent/pads.mjs";
+import { plannedFleets, storageUnits } from "../agent/reserves.mjs";
 import { capacityFor, choose, fillLine, roomNeeded } from "../agent/doors.mjs";
 
 const node = "ast_demo";
@@ -351,4 +352,22 @@ test("a build nobody can carry out is dropped before it takes a slot, then retri
   const later = buildable({ ...live, tick: 130 }, batch, first.tried);
   assert.deepEqual(later.actions, batch);
   assert.deepEqual(buildable(live, batch).actions, batch);
+});
+
+test("storage is built only from what the planned fleets leave over", () => {
+  const each = { load: 1000, ice: 5000, parts: 100, avionics: 10 };
+  const trip = { cargo: 2500, inbound: 600, ice: 1e5, windowIn: 900, each };
+  assert.equal(plannedFleets(trip), 3);
+  assert.equal(plannedFleets({ ...trip, ice: 12000 }), 2);
+  assert.equal(plannedFleets({ ...trip, windowIn: undefined }), 0);
+  assert.equal(plannedFleets({ ...trip, windowIn: 20000 }), 0);
+  const block = { cargo_capacity_t: 100, fab_parts_t: 1, fab_avionics_t: 0.1 };
+  const store = { used: 500, total: 1000, lack: 1e5, block, each };
+  const stock = { structural_parts: 400, avionics: 1000 };
+  assert.equal(storageUnits(stock, store), 320);
+  assert.equal(storageUnits(stock, { ...store, fleets: 3 }), 100);
+  assert.equal(storageUnits(stock, { ...store, fleets: 5 }), 0);
+  // about to overflow: room comes first
+  const full = { ...store, used: 990, fleets: 5 };
+  assert.equal(storageUnits(stock, full), 320);
 });

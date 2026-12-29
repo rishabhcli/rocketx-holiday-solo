@@ -110,12 +110,13 @@ When an asteroid passes behind the Sun it sends no telemetry and takes no comman
 
 [Re-entry version 5](flight/ret_entry_v5.py) steps the landing burn forward in time before lighting the engines, so it can start as late as the fuel allows.
 
-## December 28: orders that cancel each other
+## December 28: planners that get in each other's way
 
-Several planners write into the same batch, and two bugs came from that. The [order checks](agent/orders.mjs) cover both.
+Several planners write into the same batch and draw on the same stock. Three bugs came from that. The [order checks](agent/orders.mjs) cover the first two.
 
 - A fleet had cargo and fuel but no ships. The planner that rests workshops during fuel storing kept removing the order that was meant to wake the workshop. After the fix the fleet left five ticks later.
 - A rock without a powered workshop kept asking for solar panels. The server would have refused the order, so it was dropped, but only after it had taken a free slot every third tick. It is now dropped first and tried again after 30 ticks.
+- A delivery of parts and avionics for ships was spent on new storage soon after it landed, so one rock had cargo and nothing to carry it. The [reserves](agent/reserves.mjs) now set aside each planned fleet's share first. A store that is about to overflow can still use it.
 
 ## When a process fails
 
