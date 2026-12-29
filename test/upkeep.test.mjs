@@ -16,6 +16,8 @@ import {
 } from "../agent/warmth.mjs";
 import {
   fillTicks,
+  fuelRate,
+  keepFilling,
   overstock,
   parkedProgram,
 } from "../agent/hydrogen.mjs";
@@ -370,4 +372,22 @@ test("storage is built only from what the planned fleets leave over", () => {
   // about to overflow: room comes first
   const full = { ...store, used: 990, fleets: 5 };
   assert.equal(storageUnits(stock, full), 320);
+});
+
+test("a plant with little ice in store is only as fast as its drill", () => {
+  assert.equal(fuelRate(250, { stored: 1e6, dug: 0 }), 250);
+  const slow = fuelRate(250, { stored: 0, dug: 910 });
+  assert.ok(Math.abs(slow - 100) < 1e-9);
+  assert.equal(fuelRate(250, { stored: 0, dug: 9100 }), 250);
+  assert.ok(fuelRate(250, { stored: 1e5, dug: 910 }) > slow);
+  // a slower plant has to start earlier
+  assert.ok(fillTicks(5e4, slow) > fillTicks(5e4, 250));
+});
+
+test("a ship on the last ice waits only while the wait can pay off", () => {
+  const last = { missing: 9000, stored: 97000, rate: 150, left: 220 };
+  assert.equal(keepFilling(last), true);
+  assert.equal(keepFilling({ ...last, left: 5 }), false);
+  assert.equal(keepFilling({ ...last, stored: 20000 }), false);
+  assert.equal(keepFilling({ ...last, rate: 0 }), false);
 });

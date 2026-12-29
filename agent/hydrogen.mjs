@@ -53,3 +53,15 @@ export function parkedProgram(
   if (lowBattery) return lowPower;
   return cooledStore ? cooled : plain;
 }
+// Hydrogen a rock can really make, in tonnes a tick. It takes about 9.1 t of ice to make one of hydrogen,
+// so with little ice in store the plant is no faster than the drill. `dug` is tonnes of ice a tick and
+// `spread` is the number of ticks the ice in store has to last.
+const ICE_PER_T = 9.1;
+export const fuelRate = (plant, { stored, dug, low = 3e5, spread = 250 }) =>
+  stored >= low
+    ? plant
+    : Math.min(plant, dug / ICE_PER_T + stored / ICE_PER_T / spread);
+// A half-full ship on a rock that is nearly out of ice waits while the plant can still add at least half of
+// what is missing. `left` is the number of ticks until its window closes.
+export const keepFilling = ({ missing, stored, rate, left }) =>
+  rate > 0 && left > 10 && stored / ICE_PER_T > missing * 0.5;

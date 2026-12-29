@@ -120,6 +120,11 @@ Several planners write into the same batch and draw on the same stock. Three bug
 
 A second freighter was lost on landing because it had no fuel left. It had started close to the Sun, where the ship runs warm, and the transit program turned the hydrogen cooler down to protect the electronics. The hydrogen for the landing boiled off on the way. The [new transit program](flight/rx_ret12.py) keeps the cooler running once tank pressure climbs and backs off only above 342 K. It passed the offline tests, but no ship has flown it from that close to the Sun yet.
 
+Two launches went wrong over fuel. The [hydrogen planner](agent/hydrogen.mjs) has a fix for each.
+
+- One fleet missed its window because the planner used the full speed of the fuel plant. The rock had little ice in store, so the plant could go no faster than the drill, and fuelling started too late.
+- Another fleet left with 112,000 of a possible 172,000 tonnes while the plant was still filling it. It now waits if the last ice can cover at least half of what is missing and the window is still open.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.
