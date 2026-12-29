@@ -113,3 +113,14 @@ class Controllers(unittest.TestCase):
         self.assertEqual(step({'alt_m': 900, 'v_air_ms': 200, 'v_radial_ms': -190,
                                'mass_t': 300, 'stage_fuel_t': 0,
                                'max_thrust_kn': 8000, 'engine_count': 6}, {})['throttle'], 0.0)
+
+    def test_warm_freighter_keeps_its_cooler_on_when_pressure_climbs(self):
+        warm = {'in_transit': True, 'solar_gen_kw': 20, 'bus_temp_k': 324,
+                'lh2_ullage_kpa': 120}
+        old, new = program('rx_ret11'), program('rx_ret12')
+        self.assertLess(old(warm, {})['cryocooler_kw'], 7)
+        self.assertGreater(new(warm, {})['cryocooler_kw'], 7)
+        # nothing changes while the pressure is low, and a really hot bus still comes first
+        calm = dict(warm, lh2_ullage_kpa=110)
+        self.assertEqual(old(calm, {}), new(calm, {}))
+        self.assertEqual(new(dict(warm, bus_temp_k=353), {})['cryocooler_kw'], 0)

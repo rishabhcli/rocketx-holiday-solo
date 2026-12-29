@@ -118,6 +118,8 @@ Several planners write into the same batch and draw on the same stock. Three bug
 - A rock without a powered workshop kept asking for solar panels. The server would have refused the order, so it was dropped, but only after it had taken a free slot every third tick. It is now dropped first and tried again after 30 ticks.
 - A delivery of parts and avionics for ships was spent on new storage soon after it landed, so one rock had cargo and nothing to carry it. The [reserves](agent/reserves.mjs) now set aside each planned fleet's share first. A store that is about to overflow can still use it.
 
+A second freighter was lost on landing because it had no fuel left. It had started close to the Sun, where the ship runs warm, and the transit program turned the hydrogen cooler down to protect the electronics. The hydrogen for the landing boiled off on the way. The [new transit program](flight/rx_ret12.py) keeps the cooler running once tank pressure climbs and backs off only above 342 K. It passed the offline tests, but no ship has flown it from that close to the Sun yet.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.
