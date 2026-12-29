@@ -133,6 +133,8 @@ The same file finds ships that no mission has named for 8,000 ticks. Five of the
 
 A third freighter burned up on entry because its launch order arrived one tick late. On that route a single tick adds about 0.2 km/s of entry speed, which was more than the heatshield could take. The [window planner](agent/windows.mjs) now accepts a departure only if it stays under the speed cap when it leaves up to two ticks late.
 
+Fleets that ran short of fuel used to be scrapped once their window closed. The [hydrogen planner](agent/hydrogen.mjs) now sends them with whatever load their fuel can carry, unless another window is close or the plant can still fill them. The first one left with 69,000 tonnes of cargo and 80,000 tonnes of oxygen it could not burn, so oxygen is now loaded in step with the hydrogen aboard.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.

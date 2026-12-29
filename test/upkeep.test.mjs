@@ -18,7 +18,9 @@ import {
   fillTicks,
   fuelRate,
   keepFilling,
+  leaveLight,
   overstock,
+  oxygenRoom,
   parkedProgram,
 } from "../agent/hydrogen.mjs";
 import { buildable, rest } from "../agent/orders.mjs";
@@ -421,4 +423,22 @@ test("a parked ship is given up only after a long time without a mission", () =>
   const seen = { "RXE-old": 0, "RXE-busy": 0, "RXE-dark": 0, shop: 0 };
   const ids = abandoned(t, new Set(["RXE-busy"]), seen).map((a) => a.id);
   assert.deepEqual(ids, ["RXE-old"]);
+});
+
+test("a ship that cannot be filled in time leaves with a lighter load", () => {
+  const late = { aboard: 500, needed: 1000, rate: 10, sinceClose: 10 };
+  assert.equal(leaveLight(late), true);
+  assert.equal(leaveLight({ ...late, sinceClose: 0 }), false);
+  assert.equal(leaveLight({ ...late, sinceClose: 30 }), false);
+  // the next window is close, or the plant can still finish the job
+  assert.equal(leaveLight({ ...late, next: 100 }), false);
+  assert.equal(leaveLight({ ...late, rate: 100 }), false);
+  assert.equal(leaveLight({ ...late, stored: 600 }), false);
+  assert.equal(leaveLight({ ...late, aboard: 990 }), false);
+});
+
+test("oxygen is loaded in step with the hydrogen aboard", () => {
+  assert.ok(Math.abs(oxygenRoom(100, 0) - 630) < 1e-9);
+  assert.equal(oxygenRoom(100, 700), 0);
+  assert.equal(oxygenRoom(0, 0), 0);
 });

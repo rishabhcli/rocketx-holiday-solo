@@ -65,3 +65,25 @@ export const fuelRate = (plant, { stored, dug, low = 3e5, spread = 250 }) =>
 // what is missing. `left` is the number of ticks until its window closes.
 export const keepFilling = ({ missing, stored, rate, left }) =>
   rate > 0 && left > 10 && stored / ICE_PER_T > missing * 0.5;
+// Last call for a ship that is still not full when its window has just closed. If the next window is far off
+// and the fuel cannot be made in the ticks left, it leaves now with a lighter load. Waiting longer only
+// burns ice to replace what the tanks lose. `next` is the number of ticks to the next window, `sinceClose`
+// the ticks since the last one closed, and `grace` how long after that a departure is still worth making.
+export const leaveLight = ({
+  aboard,
+  needed,
+  stored = 0,
+  rate,
+  sinceClose,
+  next = Infinity,
+  grace = 18,
+  soon = 200,
+}) =>
+  sinceClose > 0 &&
+  sinceClose <= grace &&
+  next >= soon &&
+  aboard < needed * 0.97 &&
+  aboard + stored + rate * 0.85 * (grace - sinceClose) < needed * 0.97;
+// Oxygen to load beside the hydrogen that is aboard. More than the engines can burn with it is dead weight.
+export const oxygenRoom = (hydrogen, oxygen, { mix = 6, spare = 1.05 } = {}) =>
+  Math.max(0, hydrogen * mix * spare - oxygen);
