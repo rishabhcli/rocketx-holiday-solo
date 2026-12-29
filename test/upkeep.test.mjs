@@ -23,6 +23,7 @@ import {
 } from "../agent/hydrogen.mjs";
 import { buildable, rest } from "../agent/orders.mjs";
 import { padPlan } from "../agent/pads.mjs";
+import { abandoned, lastWorkshop } from "../agent/recycle.mjs";
 import { plannedFleets, storageUnits } from "../agent/reserves.mjs";
 import { capacityFor, choose, fillLine, roomNeeded } from "../agent/doors.mjs";
 
@@ -390,4 +391,34 @@ test("a ship on the last ice waits only while the wait can pay off", () => {
   assert.equal(keepFilling({ ...last, left: 5 }), false);
   assert.equal(keepFilling({ ...last, stored: 20000 }), false);
   assert.equal(keepFilling({ ...last, rate: 0 }), false);
+});
+
+test("the last workshop stays while a ship needs it", () => {
+  const shop = asm("shop", "shop"),
+    ship = asm("RXE-demo", "ship");
+  assert.equal(lastWorkshop(world([shop]), shop), false);
+  assert.equal(lastWorkshop(world([shop, ship]), shop), true);
+  assert.equal(lastWorkshop(world([shop, ship]), ship), false);
+  const transits = { f: { to_node: node, arrive_tick: 500 } };
+  assert.equal(lastWorkshop(world([shop], {}, { transits }), shop), true);
+  const other = asm("other", "shop");
+  assert.equal(lastWorkshop(world([shop, ship, other]), shop), false);
+  const wreck = asm("other", "shop", { health: 0.1 });
+  assert.equal(lastWorkshop(world([shop, ship, wreck]), shop), true);
+});
+
+test("a parked ship is given up only after a long time without a mission", () => {
+  const t = {
+    ...world([
+      asm("RXE-old", "ship"),
+      asm("RXE-busy", "ship"),
+      asm("RXE-new", "ship"),
+      asm("RXE-dark", "ship", { link_tier: "occluded_blackout" }),
+      asm("shop", "shop"),
+    ]),
+    tick: 9000,
+  };
+  const seen = { "RXE-old": 0, "RXE-busy": 0, "RXE-dark": 0, shop: 0 };
+  const ids = abandoned(t, new Set(["RXE-busy"]), seen).map((a) => a.id);
+  assert.deepEqual(ids, ["RXE-old"]);
 });
