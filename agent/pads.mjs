@@ -2,10 +2,14 @@
 // everything standing around the touchdown. Pads ask ahead of time and rank above other builds.
 const num = (o, k) => Number(o?.[k] || 0);
 const PLUME = 0.0643;
+// A pad needs at least one whole builder. A single rig that has worn down no longer counts as one.
+const WHOLE = 0.995;
+const hands = (t, a) =>
+  num(t.blueprints[a.blueprint_id], "fab_rate") * a.unit_count;
 export function padPlan(
   t,
   pad,
-  { lead = 24, horizon = 60, minLoss = 4e6, free = Infinity } = {},
+  { lead = 24, horizon = 60, minLoss = 4e6, free = Infinity, dusk = {} } = {},
 ) {
   const due = {},
     actions = [],
@@ -13,12 +17,18 @@ export function padPlan(
     bare = [];
   for (const x of Object.values(t.transits || {})) {
     const d = x.arrive_tick - t.tick;
-    if (/^ast_/.test(x.to_node || "") && d >= 0 && d <= horizon)
-      due[x.to_node] = Math.min(due[x.to_node] ?? Infinity, d);
+    if (!/^ast_/.test(x.to_node || "") || d < 0) continue;
+    // A rock behind the Sun takes no orders, so its pad has to be asked for before it goes dark. `dusk` maps
+    // a node to the tick that happens.
+    const dark = dusk[x.to_node] - t.tick - 6;
+    const by = dark > -6 && dark < d ? Math.max(0, dark) : d;
+    if (by > horizon) continue;
+    if (!due[x.to_node] || by < due[x.to_node].by)
+      due[x.to_node] = { by, d };
   }
   const rows = Object.entries(due)
-    .filter(([, d]) => d <= lead)
-    .map(([node, d]) => {
+    .filter(([, x]) => x.by <= lead)
+    .map(([node, { d }]) => {
       const here = Object.values(t.assemblies).filter(
         (a) => a.node_id === node && !a.in_transit && a.health > 0.05,
       );
@@ -47,7 +57,7 @@ export function padPlan(
     const local =
       num(inv, "structural_parts") >= pad.fab_parts_t + 0.5 &&
       num(inv, "avionics") >= pad.fab_avionics_t + 0.02 &&
-      here.some((a) => num(spec(a), "fab_rate") > 0);
+      here.some((a) => hands(t, a) * a.health >= WHOLE);
     if (rank.size >= free || (!kit && !local)) {
       bare.push({ node, ticks: d, loss });
       continue;
@@ -85,4 +95,33 @@ export function padsInUse(t, planned = []) {
         num(t.blueprints[a.blueprint_id], "pad_capacity") > 0,
     )
     .map((a) => a.id);
+}
+// Gets a rock's builders ready before a pad is needed. Where no whole one is left, a worn rig repairs itself
+// if there is material for it, otherwise a packed rig is set up. Returns null when nothing has to be done
+// or nothing can be. `rig` is the blueprint id of the packed rig.
+export function readyHands(t, node, rig, { parts = 3.5, avionics = 0.5 } = {}) {
+  const here = Object.values(t.assemblies).filter(
+    (a) => a.node_id === node && !a.in_transit && a.health > 0.05,
+  );
+  if (here.some((a) => hands(t, a) * a.health >= WHOLE)) return null;
+  const inv = t.inventories[node] || {};
+  const worn = here
+    .filter((a) => hands(t, a) >= WHOLE)
+    .sort((x, y) => y.health - x.health)[0];
+  if (
+    worn &&
+    num(inv, "structural_parts") >= parts &&
+    num(inv, "avionics") >= avionics
+  )
+    return { kind: "repair_assembly", assembly_id: worn.id };
+  const kit = Object.values(t.payload_kits || {}).find(
+    (k) => k.blueprint_id === rig && k.node_id === node && !k.in_transit,
+  );
+  return kit
+    ? {
+        kind: "deploy_kit",
+        kit_id: kit.id,
+        label: "RX Rig " + node.slice(4) + "-" + t.tick,
+      }
+    : null;
 }

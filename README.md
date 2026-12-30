@@ -139,6 +139,12 @@ One of those light fleets then crashed on landing. Its engines were too strong f
 
 A restart also cost a landing pad. The list of pads to keep was only in memory, so the pad was recycled and the next ship came down on bare ground. The [pad planner](agent/pads.mjs) now works that list out from the current state every time.
 
+## December 30: eleven landings on bare ground
+
+Eleven shuttles landed on one rock without a pad. They destroyed about $46B of blocks, and seven of the shuttles were lost too. The only builder there was a rig worn down to 25% health, which was too weak to lay a pad, and a spare rig lay next to it still packed.
+
+The [pad planner](agent/pads.mjs) no longer counts on a worn rig. It has the rig repair itself first, or sets up a packed one. It also asks for a pad earlier when a rock is about to go behind the Sun, where it takes no orders.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.

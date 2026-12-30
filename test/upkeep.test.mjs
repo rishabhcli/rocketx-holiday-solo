@@ -25,7 +25,7 @@ import {
 } from "../agent/hydrogen.mjs";
 import { buildable, rest } from "../agent/orders.mjs";
 import { leastLoad } from "../agent/freight.mjs";
-import { padPlan, padsInUse } from "../agent/pads.mjs";
+import { padPlan, padsInUse, readyHands } from "../agent/pads.mjs";
 import { abandoned, lastWorkshop } from "../agent/recycle.mjs";
 import { plannedFleets, storageUnits } from "../agent/reserves.mjs";
 import { capacityFor, choose, fillLine, roomNeeded } from "../agent/doors.mjs";
@@ -463,4 +463,46 @@ test("a pad stays while ships use the rock, with nothing remembered", () => {
   assert.deepEqual(padsInUse(world([pad], {}, { transits })), ["pad"]);
   const away = { f: { to_node: "ast_other", arrive_tick: 900 } };
   assert.deepEqual(padsInUse(world([pad], {}, { transits: away })), []);
+});
+
+test("one worn rig is repaired or replaced before a landing needs a pad", () => {
+  const types = { ...blueprints, rig: { id: "rig", fab_rate: 1 } };
+  const rig = (health) => asm("rig", "rig", { unit_count: 1, health });
+  const at = (health, stock, payload_kits = {}) => ({
+    ...world([rig(health)], stock, { payload_kits }),
+    blueprints: types,
+  });
+  const stock = { structural_parts: 20, avionics: 2 };
+  const spare = { k: { id: "k", blueprint_id: "rig", node_id: node } };
+  assert.equal(readyHands(at(1, stock), node, "rig"), null);
+  assert.deepEqual(readyHands(at(0.25, stock), node, "rig"), {
+    kind: "repair_assembly",
+    assembly_id: "rig",
+  });
+  assert.equal(readyHands(at(0.25, {}, spare), node, "rig").kit_id, "k");
+  assert.equal(readyHands(at(0.25, {}), node, "rig"), null);
+  // the pad planner does not count on a worn rig either
+  const landing = { f: { to_node: node, arrive_tick: 110 } };
+  const dear = (t) => ({ ...t, transits: landing });
+  assert.equal(padPlan(dear(at(1, stock)), blueprints.pad).bare.length, 0);
+  assert.equal(padPlan(dear(at(0.25, stock)), blueprints.pad).bare.length, 1);
+});
+
+test("a pad is asked for before its rock goes behind the Sun", () => {
+  const stock = { structural_parts: 20, avionics: 2 };
+  const t = world([asm("shop", "shop")], stock, {
+    transits: { f: { to_node: node, arrive_tick: 300 } },
+  });
+  assert.deepEqual(padPlan(t, blueprints.pad).actions, []);
+  const early = { dusk: { [node]: 120 } };
+  const p = padPlan(t, blueprints.pad, early);
+  assert.equal(p.actions[0].label, "RX Pad demo-300");
+  assert.deepEqual(
+    padPlan(t, blueprints.pad, { dusk: { [node]: 200 } }).actions,
+    [],
+  );
+  assert.deepEqual(
+    padPlan(t, blueprints.pad, { dusk: { [node]: 400 } }).actions,
+    [],
+  );
 });
