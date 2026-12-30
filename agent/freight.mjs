@@ -22,3 +22,9 @@ export const loadPer = (ship, dvk, prop, m) =>
     ship.cargo_capacity_t,
     prop / (Math.exp((dvk + m) / VE) - 1) - ship.dry_mass_t,
   );
+
+// A ship that is too light for its engines cannot throttle down far enough and bounces on touchdown. This is
+// the least cargo in tonnes per ship that keeps full thrust under `most` times its weight on Earth.
+// `thrust` is in kN and `landing` is the fuel still aboard at touchdown.
+export const leastLoad = (ship, thrust, { most = 4.5, landing = 8 } = {}) =>
+  Math.max(0, thrust / (most * 9.807) - ship.dry_mass_t - landing);

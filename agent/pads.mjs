@@ -68,3 +68,21 @@ export function padPlan(
   }
   return { actions, rank, covered, bare };
 }
+// Pads that must not be recycled, worked out from the current state on every call. A keep list held only in
+// memory is empty after a restart, and the pad is gone before the next ship arrives. `planned` names rocks
+// that more flights will visit even though none is on its way yet.
+export function padsInUse(t, planned = []) {
+  const busy = new Set(planned);
+  for (const x of Object.values(t.transits || {})) busy.add(x.to_node);
+  for (const a of Object.values(t.assemblies))
+    if (/^RX[EW]-/.test(a.label || "") && !a.in_transit) busy.add(a.node_id);
+  return Object.values(t.assemblies)
+    .filter(
+      (a) =>
+        !a.in_transit &&
+        a.health > 0.05 &&
+        busy.has(a.node_id) &&
+        num(t.blueprints[a.blueprint_id], "pad_capacity") > 0,
+    )
+    .map((a) => a.id);
+}

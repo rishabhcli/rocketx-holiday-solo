@@ -24,7 +24,8 @@ import {
   parkedProgram,
 } from "../agent/hydrogen.mjs";
 import { buildable, rest } from "../agent/orders.mjs";
-import { padPlan } from "../agent/pads.mjs";
+import { leastLoad } from "../agent/freight.mjs";
+import { padPlan, padsInUse } from "../agent/pads.mjs";
 import { abandoned, lastWorkshop } from "../agent/recycle.mjs";
 import { plannedFleets, storageUnits } from "../agent/reserves.mjs";
 import { capacityFor, choose, fillLine, roomNeeded } from "../agent/doors.mjs";
@@ -441,4 +442,25 @@ test("oxygen is loaded in step with the hydrogen aboard", () => {
   assert.ok(Math.abs(oxygenRoom(100, 0) - 630) < 1e-9);
   assert.equal(oxygenRoom(100, 700), 0);
   assert.equal(oxygenRoom(0, 0), 0);
+});
+
+test("a ship carries enough to stay heavy for its engines", () => {
+  const ship = { dry_mass_t: 40 },
+    thrust = 9000;
+  const load = leastLoad(ship, thrust);
+  assert.ok(load > 0);
+  const weight = (ship.dry_mass_t + load + 8) * 9.807;
+  assert.ok(Math.abs(thrust / weight - 4.5) < 1e-9);
+  assert.equal(leastLoad({ dry_mass_t: 400 }, thrust), 0);
+});
+
+test("a pad stays while ships use the rock, with nothing remembered", () => {
+  const pad = asm("pad", "pad");
+  assert.deepEqual(padsInUse(world([pad])), []);
+  assert.deepEqual(padsInUse(world([pad]), [node]), ["pad"]);
+  assert.deepEqual(padsInUse(world([pad, asm("RXE-demo", "ship")])), ["pad"]);
+  const transits = { f: { to_node: node, arrive_tick: 900 } };
+  assert.deepEqual(padsInUse(world([pad], {}, { transits })), ["pad"]);
+  const away = { f: { to_node: "ast_other", arrive_tick: 900 } };
+  assert.deepEqual(padsInUse(world([pad], {}, { transits: away })), []);
 });

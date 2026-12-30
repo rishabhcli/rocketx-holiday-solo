@@ -135,6 +135,10 @@ A third freighter burned up on entry because its launch order arrived one tick l
 
 Fleets that ran short of fuel used to be scrapped once their window closed. The [hydrogen planner](agent/hydrogen.mjs) now sends them with whatever load their fuel can carry, unless another window is close or the plant can still fill them. The first one left with 69,000 tonnes of cargo and 80,000 tonnes of oxygen it could not burn, so oxygen is now loaded in step with the hydrogen aboard.
 
+One of those light fleets then crashed on landing. Its engines were too strong for its weight, so it could not slow down gently and bounced. The [freight estimates](agent/freight.mjs) now give the least cargo a ship needs to land, and anything lighter stays home.
+
+A restart also cost a landing pad. The list of pads to keep was only in memory, so the pad was recycled and the next ship came down on bare ground. The [pad planner](agent/pads.mjs) now works that list out from the current state every time.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.
