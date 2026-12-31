@@ -5,6 +5,7 @@
 //   hot       Map of label -> priority for requests that go ahead of the rest, such as landing pads
 //   waits     Map kept by the caller between ticks. A request that keeps being turned away moves up slowly
 //   reserve   assembly slots only a pad under an arrival may take
+//   padStock  Map of node -> stock an expansion may not touch, because a landing there still needs its pad
 //   keepWarm  (assembly) => true when recycling it would leave its neighbours without heat
 const stem = (label) => label.replace(/[\d.]+$/, "");
 const mat = {
@@ -83,7 +84,7 @@ export function budget(
   hold,
   cap = 250,
   spentNodes = new Set(),
-  { hot, waits, reserve = 0, keepWarm } = {},
+  { hot, waits, reserve = 0, padStock, keepWarm } = {},
 ) {
   const { idx, bag, debit, K, pending } = hold,
     B = t.blueprints,
@@ -257,14 +258,19 @@ export function budget(
     for (const q of list) if (!skip.has(q.lab)) waits.delete(stem(q.lab));
     for (const [k, w] of waits) if (T - w.last > 50) waits.delete(k);
   }
-  const cover = (node, bp) => {
+  const cover = (node, bp, grow = false) => {
     const b = B[bp];
     if (!b) return 0;
-    const v = bag(node);
+    const v = bag(node),
+      keep = (grow && !(b.pad_capacity > 0) && padStock?.get(node)) || {};
     let m = 1e6;
     for (const [k, p] of Object.entries(mat))
-      if (b[p] > 0) m = Math.min(m, Math.floor(((v[k] || 0) + 1e-6) / b[p]));
-    return m;
+      if (b[p] > 0)
+        m = Math.min(
+          m,
+          Math.floor(((v[k] || 0) - (keep[k] || 0) + 1e-6) / b[p]),
+        );
+    return Math.max(0, m);
   };
   const seen = new Set(),
     growing = new Set(),
@@ -323,7 +329,7 @@ export function budget(
           : 10000;
       const q = Math.max(
         0,
-        Math.min(a.add_units, limit - x.n, cover(x.node, x.bp)),
+        Math.min(a.add_units, limit - x.n, cover(x.node, x.bp, true)),
       );
       if (q < a.add_units) s.clipped++;
       if (!q) {

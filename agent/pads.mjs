@@ -9,7 +9,14 @@ const hands = (t, a) =>
 export function padPlan(
   t,
   pad,
-  { lead = 24, horizon = 60, minLoss = 4e6, free = Infinity, dusk = {} } = {},
+  {
+    lead = 24,
+    horizon = 60,
+    minLoss = 4e6,
+    free = Infinity,
+    dusk = {},
+    light = null, // blueprint of a smaller pad for rocks that cannot afford the full one
+  } = {},
 ) {
   const due = {},
     actions = [],
@@ -54,10 +61,12 @@ export function padPlan(
     const kit = Object.values(t.payload_kits || {}).find(
       (k) => k.blueprint_id === pad.id && k.node_id === node && !k.in_transit,
     );
+    const affordable = (b) =>
+      num(inv, "structural_parts") >= b.fab_parts_t + 0.5 &&
+      num(inv, "avionics") >= b.fab_avionics_t + 0.02;
     const local =
-      num(inv, "structural_parts") >= pad.fab_parts_t + 0.5 &&
-      num(inv, "avionics") >= pad.fab_avionics_t + 0.02 &&
-      here.some((a) => hands(t, a) * a.health >= WHOLE);
+      here.some((a) => hands(t, a) * a.health >= WHOLE) &&
+      [pad, light].find((b) => b && affordable(b));
     if (rank.size >= free || (!kit && !local)) {
       bare.push({ node, ticks: d, loss });
       continue;
@@ -67,7 +76,7 @@ export function padPlan(
         ? { kind: "deploy_kit", kit_id: kit.id, label }
         : {
             kind: "build_assembly",
-            blueprint_id: pad.id,
+            blueprint_id: local.id,
             node_id: node,
             use_local_fabrication: true,
             label,
@@ -124,4 +133,27 @@ export function readyHands(t, node, rig, { parts = 3.5, avionics = 0.5 } = {}) {
         label: "RX Rig " + node.slice(4) + "-" + t.tick,
       }
     : null;
+}
+// Material that must stay on a rock because ships are coming and it has neither a pad nor a packed one.
+// Returns a Map of node -> stock for the `padStock` option of the budget. The margin covers repairs and
+// other small orders that go through in between.
+export function padStock(t, pad, { margin = 2.5 } = {}) {
+  const need = new Map();
+  const stock = {
+    structural_parts: pad.fab_parts_t * margin,
+    avionics: pad.fab_avionics_t * margin,
+  };
+  for (const x of Object.values(t.transits || {}))
+    if (/^ast_/.test(x.to_node || "") && x.arrive_tick >= t.tick)
+      need.set(x.to_node, stock);
+  for (const a of Object.values(t.assemblies))
+    if (
+      !a.in_transit &&
+      a.health > 0.4 &&
+      num(t.blueprints[a.blueprint_id], "pad_capacity") > 0
+    )
+      need.delete(a.node_id);
+  for (const k of Object.values(t.payload_kits || {}))
+    if (!k.in_transit && k.blueprint_id === pad.id) need.delete(k.node_id);
+  return need;
 }

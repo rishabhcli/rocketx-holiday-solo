@@ -25,7 +25,13 @@ import {
 } from "../agent/hydrogen.mjs";
 import { buildable, rest } from "../agent/orders.mjs";
 import { leastLoad } from "../agent/freight.mjs";
-import { padPlan, padsInUse, readyHands } from "../agent/pads.mjs";
+import { budget, inventory } from "../agent/budget.mjs";
+import {
+  padPlan,
+  padStock,
+  padsInUse,
+  readyHands,
+} from "../agent/pads.mjs";
 import { abandoned, lastWorkshop } from "../agent/recycle.mjs";
 import { plannedFleets, storageUnits } from "../agent/reserves.mjs";
 import { capacityFor, choose, fillLine, roomNeeded } from "../agent/doors.mjs";
@@ -505,4 +511,44 @@ test("a pad is asked for before its rock goes behind the Sun", () => {
     padPlan(t, blueprints.pad, { dusk: { [node]: 400 } }).actions,
     [],
   );
+});
+
+test("a workshop does not grow out of the pad that a landing needs", () => {
+  const transits = { f: { to_node: node, arrive_tick: 400 } };
+  const stock = { structural_parts: 100, avionics: 20 };
+  const t = world([asm("shop", "shop")], stock, { transits });
+  const grow = [
+    {
+      kind: "expand_facility",
+      assembly_id: "shop",
+      add_units: 50,
+      use_local_fabrication: true,
+    },
+  ];
+  const units = (w) =>
+    budget(w, grow, inventory(w), 250, new Set(), {
+      padStock: padStock(w, blueprints.pad),
+    }).out[0]?.add_units ?? 0;
+  assert.equal(budget(t, grow, inventory(t)).out[0].add_units, 5);
+  // 8 t a pad with the margin leaves 80 t of the 100 for the workshop
+  assert.equal(units(t), 4);
+  assert.equal(units({ ...t, transits: {} }), 5);
+  const pad = asm("pad", "pad");
+  assert.equal(units(world([asm("shop", "shop"), pad], stock, { transits })), 5);
+  const kits = { k: { id: "k", blueprint_id: "pad", node_id: node } };
+  assert.equal(units({ ...t, payload_kits: kits }), 5);
+});
+
+test("a rock short of parts gets the light pad", () => {
+  const light = { id: "light", fab_parts_t: 3, fab_avionics_t: 0.2 };
+  const at = (structural_parts) =>
+    world([asm("shop", "shop")], { structural_parts, avionics: 2 }, {
+      transits: { f: { to_node: node, arrive_tick: 110 } },
+    });
+  const built = (parts, o) =>
+    padPlan(at(parts), blueprints.pad, o).actions[0]?.blueprint_id;
+  assert.equal(built(20, { light }), "pad");
+  assert.equal(built(5, { light }), "light");
+  assert.equal(built(5), undefined);
+  assert.equal(built(1, { light }), undefined);
 });

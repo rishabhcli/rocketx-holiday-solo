@@ -145,6 +145,12 @@ Eleven shuttles landed on one rock without a pad. They destroyed about $46B of b
 
 The [pad planner](agent/pads.mjs) no longer counts on a worn rig. It has the rig repair itself first, or sets up a packed one. It also asks for a pad earlier when a rock is about to go behind the Sun, where it takes no orders.
 
+## December 31: a workshop that ate its own landing pad
+
+Two fleets came down on bare ground at the same rock and wore about $20.7B off its blocks. Its workshop had just been expanded, which left 13 tonnes of parts. A landing pad takes about 23.
+
+The [batch budget](agent/budget.mjs) now holds back a pad's materials wherever ships are on their way and no pad is standing or packed. Rocks that still come up short get a [lighter pad](agent/pads.mjs), which needs about half the parts.
+
 ## When a process fails
 
 The [supervisor](agent/supervisor.mjs) checks the recorder and the mission loop every 15 seconds. It restarts one that has exited with an error or stopped updating its status file, waits three minutes between repeat attempts and gives up after six starts in an hour. A lock file is cleared only when the process that wrote it is gone.
